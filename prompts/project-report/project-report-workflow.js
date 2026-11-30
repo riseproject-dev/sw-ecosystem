@@ -103,6 +103,10 @@ if (ghMatch) {
 }
 log(`Project: ${proj.name} | GitHub: ${ghOwner ? ghOwner+'/'+ghRepo : 'NO (non-GitHub project)'}`)
 
+// PEP 503 normalized PyPI name: the project graph mints PyPI identities from it
+// (https://packagegraph.github.io/d/pkg/pypi/index/any/<name>)
+const pypiName = proj.name.toLowerCase().replace(/[\s._-]+/g, '-')
+
 // ── Phase 1: Search (fully sequential) ────────────────────────────────────
 phase('Search')
 
@@ -171,16 +175,30 @@ Ubuntu 26.04 riscv64 binary check:
     FILTER(?pkgName IN ("${proj.name.toLowerCase()}", "python3-${proj.name.toLowerCase().replace(/[\s.]+/g,'-')}", "lib${proj.name.toLowerCase().replace(/[\s.]+/g,'-')}"))
   }
 
-PyPI package check (all architectures, confirms upstream PyPI presence):
-  SELECT ?pkg ?name WHERE {
-    ?pkg a <https://purl.org/packagegraph/ontology/pypi#PythonPackage> ;
-         <https://purl.org/packagegraph/ontology/core#packageName> ?name .
-    FILTER(?name = "${proj.name.toLowerCase().replace(/[\s.]+/g,'-')}")
-  }
+PyPI release check (every release PyPI lists, confirms upstream PyPI presence):
+  SELECT ?version (COUNT(?file) AS ?files) WHERE {
+    ?rel a <https://purl.org/packagegraph/ontology/pypi#PythonPackage> ;
+         <https://purl.org/packagegraph/ontology/core#isVersionOf> <https://packagegraph.github.io/d/pkg/pypi/index/any/${pypiName}> ;
+         <https://purl.org/packagegraph/ontology/core#hasVersion> ?ver .
+    ?ver <https://purl.org/packagegraph/ontology/core#versionString> ?version .
+    OPTIONAL { ?file <https://purl.org/packagegraph/ontology/core#hasVersion> ?ver ;
+                     <http://www.w3.org/2000/01/rdf-schema#label> ?filename }
+  } GROUP BY ?version ORDER BY ?version
+
+PyPI riscv64 wheel check (every file uploaded for every release):
+  SELECT ?version ?filename WHERE {
+    ?file a <https://purl.org/packagegraph/ontology/pypi#Wheel> ;
+          <https://purl.org/packagegraph/ontology/core#isVersionOf> <https://packagegraph.github.io/d/pkg/pypi/index/any/${pypiName}> ;
+          <https://purl.org/packagegraph/ontology/core#targetArchitecture> <https://packagegraph.github.io/d/arch/riscv64> ;
+          <https://purl.org/packagegraph/ontology/core#hasVersion> ?ver ;
+          <http://www.w3.org/2000/01/rdf-schema#label> ?filename .
+    ?ver <https://purl.org/packagegraph/ontology/core#versionString> ?version .
+  } ORDER BY ?version ?filename
 
 A non-empty Ubuntu 26.04 riscv64 result = strong confirmation the package is available for riscv64 in Ubuntu 26.04;
-record the package name and suite. A non-empty PyPI result = confirms the upstream PyPI package name.
-If both queries return empty, continue with live fallback checks below.
+record the package name and suite. A non-empty PyPI release result = confirms the upstream PyPI package name and lists its releases.
+A non-empty riscv64 wheel result = official riscv64 wheels on PyPI; record the first release that shipped one and the exact filenames for the latest release.
+If the queries return empty, continue with live fallback checks below.
 
 ${ghOwner ? `
 Use GitHub MCP to check releases:
@@ -450,6 +468,17 @@ This is more reliable than scraping packages.ubuntu.com.
   }
 If the graph returns results, that is high-confidence confirmation the package exists on riscv64 in Ubuntu 26.04 -- record the package name and suite as verified evidence.
 If the graph returns EMPTY but prior evidence claimed Ubuntu 26.04 riscv64 availability, flag this discrepancy as delta_vs_report.
+
+Also query the PyPI files of every release (riscv64 wheels, all releases):
+  SELECT ?version ?filename WHERE {
+    ?file a <https://purl.org/packagegraph/ontology/pypi#Wheel> ;
+          <https://purl.org/packagegraph/ontology/core#isVersionOf> <https://packagegraph.github.io/d/pkg/pypi/index/any/${pypiName}> ;
+          <https://purl.org/packagegraph/ontology/core#targetArchitecture> <https://packagegraph.github.io/d/arch/riscv64> ;
+          <https://purl.org/packagegraph/ontology/core#hasVersion> ?ver ;
+          <http://www.w3.org/2000/01/rdf-schema#label> ?filename .
+    ?ver <https://purl.org/packagegraph/ontology/core#versionString> ?version .
+  } ORDER BY ?version ?filename
+If prior evidence claims riscv64 PyPI wheels and this returns EMPTY (or the reverse), flag the discrepancy as delta_vs_report.
 
 Use WebFetch to verify directly:
 1. Fetch https://pypi.org/pypi/${proj.name.toLowerCase().replace(/[\s.]+/g,'-')}/json -- does any "urls[].filename" contain "riscv64"?
