@@ -102,3 +102,9 @@ jobs:
             GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }}
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE }}:buildcache
           cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE }}:buildcache,mode=max
+
+      # The image is pushed; drop the builder's layers so the cache mounts
+      # can be extracted onto the runner's disk by the step above.
+      - name: Free builder space for the HTTP caches
+        if: ${{ !cancelled() }}
+        run: docker buildx prune --all --force --filter 'type!=exec.cachemount'
