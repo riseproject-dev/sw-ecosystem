@@ -107,13 +107,15 @@ EOF
 # ---------------------------------------------------------------------------
 ARG BUILDARCH
 FROM --platform=linux/${BUILDARCH} pg-collect-base AS db-load-1
-COPY --from=collect-ubuntu-main            /ubuntu-resolute.nt                 /ubuntu-resolute.nt
-COPY --from=collect-ubuntu-universe        /ubuntu-universe-resolute.nt        /ubuntu-universe-resolute.nt
-COPY --from=collect-ubuntu-ports-main      /ubuntu-ports-resolute.nt           /ubuntu-ports-resolute.nt
-COPY --from=collect-ubuntu-ports-universe  /ubuntu-ports-universe-resolute.nt  /ubuntu-ports-universe-resolute.nt
-COPY --from=collect-pypi                   /pypi.nt                         /pypi.nt
-COPY --from=collect-maven                  /maven.nt                        /maven.nt
-RUN oxigraph load \
+# Bind-mounted, not copied: the PyPI output alone is ~20 GB, and a copy
+# would store it twice on the builder.
+RUN --mount=type=bind,from=collect-ubuntu-main,source=/ubuntu-resolute.nt,target=/ubuntu-resolute.nt \
+    --mount=type=bind,from=collect-ubuntu-universe,source=/ubuntu-universe-resolute.nt,target=/ubuntu-universe-resolute.nt \
+    --mount=type=bind,from=collect-ubuntu-ports-main,source=/ubuntu-ports-resolute.nt,target=/ubuntu-ports-resolute.nt \
+    --mount=type=bind,from=collect-ubuntu-ports-universe,source=/ubuntu-ports-universe-resolute.nt,target=/ubuntu-ports-universe-resolute.nt \
+    --mount=type=bind,from=collect-pypi,source=/pypi.nt,target=/pypi.nt \
+    --mount=type=bind,from=collect-maven,source=/maven.nt,target=/maven.nt \
+    oxigraph load \
       --location /project-graph \
       --file /ubuntu-resolute.nt \
       --file /ubuntu-universe-resolute.nt \
