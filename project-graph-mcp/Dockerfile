@@ -149,7 +149,7 @@ RUN --mount=type=cache,target=/tmp/cache,id=cache-github \
 
   # Enrich the database with GitHub data. Asked again every run: GraphQL
   # has no conditional requests; contributor lists are revalidated by ETag.
-  # The workflow token allows 1,000 requests an hour, hence the cap.
+  # The cap keeps the run well inside the App token's hourly REST budget.
   pg-collect enrich-github \
     --endpoint http://localhost:7878/ \
     --github-token "$(cat /run/secrets/GITHUB_TOKEN)" \
