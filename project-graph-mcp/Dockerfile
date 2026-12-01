@@ -8,7 +8,7 @@ FROM --platform=linux/${BUILDARCH} rust:1-bookworm AS pg-collect-base
 
 COPY --from=oxigraph /usr/local/bin/oxigraph /usr/local/bin/oxigraph
 
-ADD https://github.com/luhenry/packagegraph-platform.git#2daf851ea2e75cda6c8309cc43d726eb7b3b35d7:etl/pg-collect /pg-collect
+ADD https://github.com/luhenry/packagegraph-platform.git#a3d415177db131f169250745b609995e08b89994:etl/pg-collect /pg-collect
 RUN cargo install --path /pg-collect
 
 # ---------------------------------------------------------------------------
@@ -85,8 +85,10 @@ RUN --mount=type=bind,source=pypi-packages.txt,target=/pypi-packages.txt \
 EOF
 
 # npm
-# The npm collector takes neither --max-depth nor --cache-dir: it collects
-# the seed list only, without spidering dependencies or an HTTP cache.
+# Seeded with the packages making up 99% of npm downloads
+# (update-npm-packages.sh), walking their dependencies. No HTTP cache: the
+# package documents add up to ~18 GB, and a cold run (~1.5 min) is faster
+# than revalidating that cache.
 ARG BUILDARCH
 FROM --platform=linux/${BUILDARCH} pg-collect-base AS collect-npm
 ARG CACHEBUST
@@ -97,6 +99,8 @@ RUN --mount=type=bind,source=npm-packages.txt,target=/npm-packages.txt \
 
   pg-collect npm \
     --packages-file /npm-packages.txt \
+    --max-depth 256 \
+    --max-packages 100000 \
     -o /npm.nt
 EOF
 
