@@ -147,6 +147,18 @@ Search exhaustively: GitHub/GitLab issues, PRs, commits, mailing lists, bug trac
   }
   ```
   A non-empty result confirms riscv64 availability in Ubuntu 26.04; record the package name and suite. An empty result means the package is absent or the name differs -- fall back to packages.ubuntu.com.
+- **Project graph, PyPI:** the graph holds every release of each collected PyPI project and every file uploaded for it (wheels and sdists, with filename, wheel tag and target architecture). PyPI projects are keyed by their PEP 503 normalized name (lowercase, runs of `-`, `_`, `.` replaced by a single `-`). Example query listing the official riscv64 wheels of `numpy` across all releases:
+  ```sparql
+  SELECT ?version ?filename WHERE {
+    ?file a <https://purl.org/packagegraph/ontology/pypi#Wheel> ;
+          <https://purl.org/packagegraph/ontology/core#isVersionOf> <https://packagegraph.github.io/d/pkg/pypi/index/any/numpy> ;
+          <https://purl.org/packagegraph/ontology/core#targetArchitecture> <https://packagegraph.github.io/d/arch/riscv64> ;
+          <https://purl.org/packagegraph/ontology/core#hasVersion> ?ver ;
+          <http://www.w3.org/2000/01/rdf-schema#label> ?filename .
+    ?ver <https://purl.org/packagegraph/ontology/core#versionString> ?version .
+  } ORDER BY ?version ?filename
+  ```
+  Drop the `targetArchitecture` line to list every file of every release. An empty riscv64 result for a project the graph knows means no official riscv64 wheel was ever uploaded; still check the RISE Python Package Index and confirm against `https://pypi.org/pypi/<package>/json` before reporting it.
 - Ubuntu 26.04: `https://packages.ubuntu.com/search?keywords=<package>&searchon=names&suite=resolute&section=all`
 - Debian: `https://tracker.debian.org/pkg/<source-package>` (shows per-arch build status)
 - Fedora: `https://packages.fedoraproject.org/pkgs/<source-package>/<binary-package>/`

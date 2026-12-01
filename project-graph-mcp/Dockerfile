@@ -8,7 +8,7 @@ FROM --platform=linux/${BUILDARCH} rust:1-bookworm AS pg-collect-base
 
 COPY --from=oxigraph /usr/local/bin/oxigraph /usr/local/bin/oxigraph
 
-ADD https://github.com/packagegraph/platform.git#main:etl/pg-collect /pg-collect
+ADD https://github.com/luhenry/packagegraph-platform.git#2daf851ea2e75cda6c8309cc43d726eb7b3b35d7:etl/pg-collect /pg-collect
 RUN cargo install --path /pg-collect
 
 # ---------------------------------------------------------------------------
@@ -67,39 +67,55 @@ RUN --mount=type=cache,target=/tmp/cache,id=cache-ubuntu-ports-universe \
 # PyPI
 ARG BUILDARCH
 FROM --platform=linux/${BUILDARCH} pg-collect-base AS collect-pypi
+ARG CACHEBUST
 RUN --mount=type=bind,source=pypi-packages.txt,target=/pypi-packages.txt \
     --mount=type=cache,target=/tmp/cache,id=cache-pypi \
-    pg-collect pypi \
-      --packages-file /pypi-packages.txt \
-      --max-depth 256 \
-      --max-packages 100000 \
-      --cache-dir /tmp/cache \
-      -o /pypi.nt
+    bash -eux -o pipefail <<'EOF'
+
+  echo "run ${CACHEBUST}"
+
+  pg-collect pypi \
+    --packages-file /pypi-packages.txt \
+    --max-depth 256 \
+    --max-packages 100000 \
+    --release-files all \
+    --cache-dir /tmp/cache \
+    --cache-ttl-hours 0 --no-serial-index \
+    -o /pypi.nt
+EOF
 
 # Maven
 ARG BUILDARCH
 FROM --platform=linux/${BUILDARCH} pg-collect-base AS collect-maven
+ARG CACHEBUST
 RUN --mount=type=bind,source=maven-packages.txt,target=/maven-packages.txt \
     --mount=type=cache,target=/tmp/cache,id=cache-maven \
-    pg-collect maven \
-      --packages-file /maven-packages.txt \
-      --max-depth 256 \
-      --max-packages 100000 \
-      --cache-dir /tmp/cache \
-      -o /maven.nt
+    bash -eux -o pipefail <<'EOF'
+
+  echo "run ${CACHEBUST}"
+
+  pg-collect maven \
+    --packages-file /maven-packages.txt \
+    --max-depth 256 \
+    --max-packages 100000 \
+    --cache-dir /tmp/cache --cache-refresh \
+    -o /maven.nt
+EOF
 
 # ---------------------------------------------------------------------------
 # Phase 1 convergence: load all collected .nt files into the database.
 # ---------------------------------------------------------------------------
 ARG BUILDARCH
 FROM --platform=linux/${BUILDARCH} pg-collect-base AS db-load-1
-COPY --from=collect-ubuntu-main            /ubuntu-resolute.nt                 /ubuntu-resolute.nt
-COPY --from=collect-ubuntu-universe        /ubuntu-universe-resolute.nt        /ubuntu-universe-resolute.nt
-COPY --from=collect-ubuntu-ports-main      /ubuntu-ports-resolute.nt           /ubuntu-ports-resolute.nt
-COPY --from=collect-ubuntu-ports-universe  /ubuntu-ports-universe-resolute.nt  /ubuntu-ports-universe-resolute.nt
-COPY --from=collect-pypi                   /pypi.nt                         /pypi.nt
-COPY --from=collect-maven                  /maven.nt                        /maven.nt
-RUN oxigraph load \
+# Bind-mounted, not copied: the PyPI output alone is ~20 GB, and a copy
+# would store it twice on the builder.
+RUN --mount=type=bind,from=collect-ubuntu-main,source=/ubuntu-resolute.nt,target=/ubuntu-resolute.nt \
+    --mount=type=bind,from=collect-ubuntu-universe,source=/ubuntu-universe-resolute.nt,target=/ubuntu-universe-resolute.nt \
+    --mount=type=bind,from=collect-ubuntu-ports-main,source=/ubuntu-ports-resolute.nt,target=/ubuntu-ports-resolute.nt \
+    --mount=type=bind,from=collect-ubuntu-ports-universe,source=/ubuntu-ports-universe-resolute.nt,target=/ubuntu-ports-universe-resolute.nt \
+    --mount=type=bind,from=collect-pypi,source=/pypi.nt,target=/pypi.nt \
+    --mount=type=bind,from=collect-maven,source=/maven.nt,target=/maven.nt \
+    oxigraph load \
       --location /project-graph \
       --file /ubuntu-resolute.nt \
       --file /ubuntu-universe-resolute.nt \
@@ -114,32 +130,37 @@ RUN oxigraph load \
 # against the DB from db-load-1.
 # ---------------------------------------------------------------------------
 
-## FIXME: removing enrichement for now, it's taking too long
+# GitHub enrichment
+ARG BUILDARCH
+FROM --platform=linux/${BUILDARCH} db-load-1 AS enrich-github
+ARG CACHEBUST
+RUN --mount=type=cache,target=/tmp/cache,id=cache-github \
+    --mount=type=secret,id=GITHUB_TOKEN \
+    bash -eux -o pipefail <<'EOF'
 
-# # GitHub enrichment
-# ARG BUILDARCH
-# FROM --platform=linux/${BUILDARCH} db-load-1 AS enrich-github
-# RUN --mount=type=cache,target=/tmp/cache,id=cache-github \
-#     --mount=type=secret,id=GITHUB_TOKEN \
-#     bash -eux -o pipefail <<'EOF'
+  echo "run ${CACHEBUST}"
 
-#   # launch oxigraph server in the background
-#   oxigraph serve --location /project-graph &
-#   OXIGRAPH_PID=$!
-#   # wait for the server to be ready
-#   # until oxigraph info --location /project-graph; do sleep 1; done
-#   sleep 5
+  # launch oxigraph server in the background
+  oxigraph serve --location /project-graph &
+  OXIGRAPH_PID=$!
+  # wait for the server to be ready
+  # until oxigraph info --location /project-graph; do sleep 1; done
+  sleep 5
 
-#   # Enrich the database with GitHub data
-#   pg-collect enrich-github \
-#     --endpoint http://localhost:7878/ \
-#     --github-token "$(cat /run/secrets/GITHUB_TOKEN)" \
-#     --cache-dir /tmp/cache \
-#     -o /github.nt
+  # Enrich the database with GitHub data. Asked again every run: GraphQL
+  # has no conditional requests; contributor lists are revalidated by ETag.
+  # The workflow token allows 1,000 requests an hour, hence the cap.
+  pg-collect enrich-github \
+    --endpoint http://localhost:7878/ \
+    --github-token "$(cat /run/secrets/GITHUB_TOKEN)" \
+    --cache-dir /tmp/cache \
+    --cache-ttl-hours 0 --contributors-ttl-hours 0 \
+    --graphql-batch 40 --max-contributor-requests 700 \
+    -o /github.nt
 
-#   # kill the oxigraph server
-#   kill $OXIGRAPH_PID || true
-# EOF
+  # kill the oxigraph server
+  kill $OXIGRAPH_PID || true
+EOF
 
 # # Repology enrichment
 # ARG BUILDARCH
@@ -171,13 +192,12 @@ RUN oxigraph load \
 ARG BUILDARCH
 FROM --platform=linux/${BUILDARCH} db-load-1 AS db-builder
 
-# COPY --from=enrich-github   /github.nt   /github.nt
+COPY --from=enrich-github   /github.nt   /github.nt
 # COPY --from=enrich-repology /repology.nt /repology.nt
-# RUN oxigraph load \
-#       --location /project-graph \
-#       --file /github.nt \
-#       --file /repology.nt \
-#       --lenient
+RUN oxigraph load \
+      --location /project-graph \
+      --file /github.nt \
+      --lenient
 
 RUN oxigraph optimize --location /project-graph
 
