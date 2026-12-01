@@ -85,8 +85,8 @@ RUN --mount=type=bind,source=pypi-packages.txt,target=/pypi-packages.txt \
 EOF
 
 # npm
-# Seeded with the packages making up 99% of npm downloads
-# (update-npm-packages.sh), walking their dependencies. No HTTP cache: the
+# Seeded with the packages making up 99% of npm downloads, walking their
+# dependencies. No HTTP cache: the
 # package documents add up to ~18 GB, and a cold run (~1.5 min) is faster
 # than revalidating that cache.
 ARG BUILDARCH
