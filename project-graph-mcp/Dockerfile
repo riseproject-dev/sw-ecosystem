@@ -8,7 +8,7 @@ FROM --platform=linux/${BUILDARCH} rust:1-bookworm AS pg-collect-base
 
 COPY --from=oxigraph /usr/local/bin/oxigraph /usr/local/bin/oxigraph
 
-ADD https://github.com/luhenry/packagegraph-platform.git#2daf851ea2e75cda6c8309cc43d726eb7b3b35d7:etl/pg-collect /pg-collect
+ADD https://github.com/luhenry/packagegraph-platform.git#main:etl/pg-collect /pg-collect
 RUN cargo install --path /pg-collect
 
 # ---------------------------------------------------------------------------
@@ -84,6 +84,26 @@ RUN --mount=type=bind,source=pypi-packages.txt,target=/pypi-packages.txt \
     -o /pypi.nt
 EOF
 
+# npm
+# Seeded with the packages making up 99% of npm downloads, walking their
+# dependencies. No HTTP cache: the
+# package documents add up to ~18 GB, and a cold run (~1.5 min) is faster
+# than revalidating that cache.
+ARG BUILDARCH
+FROM --platform=linux/${BUILDARCH} pg-collect-base AS collect-npm
+ARG CACHEBUST
+RUN --mount=type=bind,source=npm-packages.txt,target=/npm-packages.txt \
+    bash -eux -o pipefail <<'EOF'
+
+  echo "run ${CACHEBUST}"
+
+  pg-collect npm \
+    --packages-file /npm-packages.txt \
+    --max-depth 256 \
+    --max-packages 100000 \
+    -o /npm.nt
+EOF
+
 # Maven
 ARG BUILDARCH
 FROM --platform=linux/${BUILDARCH} pg-collect-base AS collect-maven
@@ -114,6 +134,7 @@ RUN --mount=type=bind,from=collect-ubuntu-main,source=/ubuntu-resolute.nt,target
     --mount=type=bind,from=collect-ubuntu-ports-main,source=/ubuntu-ports-resolute.nt,target=/ubuntu-ports-resolute.nt \
     --mount=type=bind,from=collect-ubuntu-ports-universe,source=/ubuntu-ports-universe-resolute.nt,target=/ubuntu-ports-universe-resolute.nt \
     --mount=type=bind,from=collect-pypi,source=/pypi.nt,target=/pypi.nt \
+    --mount=type=bind,from=collect-npm,source=/npm.nt,target=/npm.nt \
     --mount=type=bind,from=collect-maven,source=/maven.nt,target=/maven.nt \
     oxigraph load \
       --location /project-graph \
@@ -122,6 +143,7 @@ RUN --mount=type=bind,from=collect-ubuntu-main,source=/ubuntu-resolute.nt,target
       --file /ubuntu-ports-resolute.nt \
       --file /ubuntu-ports-universe-resolute.nt \
       --file /pypi.nt \
+      --file /npm.nt \
       --file /maven.nt \
       --lenient
 
