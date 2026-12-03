@@ -100,8 +100,13 @@ jobs:
           build-args: CACHEBUST=${{ github.run_id }}-${{ github.run_attempt }}
           secrets: |
             GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }}
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE }}:buildcache
-          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE }}:buildcache,mode=max
+          # No registry layer cache. With mode=max, exporting it compressed
+          # every intermediate layer (the collector outputs and each copy of
+          # the database) onto the runner's disk, which filled it before the
+          # export finished. It saved nothing in return: pg-collect comes
+          # from packagegraph-platform main and every collector is
+          # cache-busted, so only `COPY requirements.txt` was ever reused.
+          # The HTTP caches above are what make a rebuild fast.
 
       # The image is pushed; drop the builder's layers so the cache mounts
       # can be extracted onto the runner's disk by the step above.
