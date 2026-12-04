@@ -23,7 +23,7 @@ dependencies:
     criticality: critical
 ---
 
-{% include dependency-graph.html slug="dependencies" subset="-net" %}
+{% include dependency-graph.html slug="dependencies" subset="dotnet" %}
 
 # .NET
 
@@ -356,8 +356,8 @@ No updates yet - initial report dated 2026-09-08.
 - [RISE Project Confluence - LR_04_001: Port .NET Runtime to RISC-V](https://lf-rise.atlassian.net/wiki/spaces/HOME/pages/8587597/LR_04_001+Port+.NET+Runtime+to+RISC-V)
 - [dotnet/BenchmarkDotNet PR #2647 - add RiscV64 platform recognition](https://github.com/dotnet/BenchmarkDotNet/pull/2647)
 - [BenchmarkDotNet changelog](https://benchmarkdotnet.org/changelog/full.html)
-- [PyPI package lookup for "-net" (not applicable, 404 confirmed)](https://pypi.org/pypi/-net/json)
-- [RISE GitLab PyPI wheel mirror lookup for "-net" (not applicable, 404 confirmed)](https://gitlab.com/api/v4/projects/56254198/packages/pypi/simple/-net/)
+- [PyPI package lookup for "dotnet" (not applicable, 404 confirmed)](https://pypi.org/pypi/dotnet/json)
+- [RISE GitLab PyPI wheel mirror lookup for "dotnet" (not applicable, 404 confirmed)](https://gitlab.com/api/v4/projects/56254198/packages/pypi/simple/dotnet/)
 - [.NET official downloads](https://dotnet.microsoft.com/)
 - [dotnet/runtime README.md (.NET Foundation project, MIT license)](https://github.com/dotnet/runtime/blob/main/README.md)
 - [dotnet/runtime docs/area-owners.md (arch-riscv / os-tizen ownership)](https://github.com/dotnet/runtime/blob/main/docs/area-owners.md)
