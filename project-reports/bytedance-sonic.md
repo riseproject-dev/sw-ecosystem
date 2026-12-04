@@ -6,23 +6,20 @@ dependencies:
   - name: Go
     relation: build-dependency
     criticality: critical
-  - name: klauspost/cpuid
-    relation: runtime-dependency
-    criticality: critical
   - name: cloudwego/base64x
     relation: runtime-dependency
     criticality: critical
+  - name: klauspost/cpuid
+    relation: runtime-dependency
+    criticality: optional
   - name: twitchyliquid64/golang-asm
     relation: runtime-dependency
     criticality: optional
   - name: golang.org/x/arch
-    relation: runtime-dependency
-    criticality: optional
-  - name: golang.org/x/sys
-    relation: runtime-dependency
-    criticality: optional
-  - name: QEMU
     relation: test-dependency
+    criticality: optional
+  - name: bytedance/gopkg
+    relation: runtime-dependency
     criticality: optional
 ---
 
@@ -30,9 +27,9 @@ dependencies:
 
 # bytedance/sonic
 
-**Author:** Ludovic HENRY <ludovic.henry@qti.qualcomm.com><br/>
-**Date:** 2026-11-17<br/>
-**Readiness:** orange (optimization-absent)<br/>
+**Author:** Ludovic Henry <git@ludovic.dev><br/>
+**Date:** 2026-12-04<br/>
+**Readiness:** orange<br/>
 **Optimization level:** absent<br/>
 **Scope:** RISC-V (riscv64/linux) support status for bytedance/sonic<br/>
 **Audience:** Technical leadership, resource allocation strategy<br/>
@@ -40,240 +37,181 @@ dependencies:
 
 ## 1. Project Overview
 
-[bytedance/sonic](https://github.com/bytedance/sonic) is a Go JSON library. Its speed comes from amd64 AVX2/SSE native code and a JIT, and from arm64 NEON native code and a JIT. The native code is generated from C sources in `native/` through asm2asm/clang. The license is Apache-2.0.
+[bytedance/sonic](https://github.com/bytedance/sonic) is a Go JSON library (module `github.com/bytedance/sonic`, `go 1.18` in go.mod, README states Go 1.18 to 1.27). Its value is speed: on amd64 and arm64 it uses JIT-generated codecs and SIMD native kernels (AVX2/SSE on amd64, NEON/SVE on arm64) compiled from C sources in `native/`. On every other architecture it compiles a thin wrapper over the standard library `encoding/json` (`compat.go`, `apiKind = UseStdJSON`).
 
-Governance is single-company. The repository is ByteDance-owned. No foundation membership was found. There is no MAINTAINERS, OWNERS, CODEOWNERS, PLATFORMS.md or SUPPORT.md file. CONTRIBUTING.md requires git-flow, Conventional Commits and an issue-first PR flow.
+Governance: no foundation. The README states "Sonic is a subproject of CloudWeGo", a ByteDance-originated organisation; the [cloudwego community membership page](https://github.com/cloudwego/community/blob/main/COMMUNITY_MEMBERSHIP.md) lists Sonic under "Serdes" and uses a role model (Member, Committer, Reviewer, Approver, Maintainer) without naming maintainers. The repo has no MAINTAINERS, OWNERS, CODEOWNERS or GOVERNANCE file. License is Apache-2.0. Over the 402 commits of available history (depth-limited), the main committers use @bytedance.com addresses (Yi Duan, liuqiang/liu19, chenzhuoyu). Huawei contributors (hanchao, plus a "double_free" gitcode.com address, company [NEEDS VERIFICATION]) contributed the arm64 JIT and SVE work from December 2025.
 
-Maintainers (from commit emails, 610 commits): liuq19 merges nearly all recent commits. Yi Duan, chenzhuoyu and others are also ByteDance. Since 2025-01-01, 78 of about 98 commits come from bytedance.com addresses. Huawei (hanchao, about 14 commits) contributed the arm64 JIT and SVE work in December 2025. Baidu (zhangming12) has 7 commits.
-
-RISE: sonic is not a RISE project. The [RISE members page](https://riseproject.dev/members/) lists "Douyin Vision Co., Ltd." (bytedance.page) as a General Member. The relationship to ByteDance is not confirmed.
-
-Community stance on new ports: third-party arm64 work was accepted (Huawei, December 2025; a gitcode contributor added the asm2arm tool; merged to main 2026-05-13). No public RISC-V interest beyond three PRs was found. A native riscv64 port would need maintainer buy-in, because the native code is generated from C via asm2asm/clang.
+Stance on new ports: no stated policy. README says Sonic "DOES NOT ensure to support all environments" and falls back to `encoding/json`. In 2023 a contributor replied in [issue #538](https://github.com/bytedance/sonic/issues/538) that "Sonic currently only supports amd64". Since then arm64 was accepted with substantial external contribution, and a maintainer (liuq19) opened the riscv64 CI PR and the riscv64 GC fix, so maintainers engage with riscv64 as a fallback target.
 
 ## 2. Port History and Upstreaming Timeline
 
+There is no native riscv64 port. Neither the git history nor the tree contains riscv support; the only "riscv" string in the repo is a GOARCH name list in [tools/asm2arm/arm.py](https://github.com/bytedance/sonic/blob/main/tools/asm2arm/arm.py) (lines 2182-2183), an arm64 assembly conversion helper.
+
 | Date | Event | Source |
 |---|---|---|
-| 2025-04-15 | Commit 1e6d4fd "add rv64 support" adds `internal/rt/asm_riscv64.s`. The date is odd next to PR #958's 2026-06-26 creation date. [NEEDS VERIFICATION] | [commit](https://github.com/bytedance/sonic/commit/1e6d4fda9a6124f916c2f8a6ad90c4cf56365555) |
-| 2026-06-26 | PR #958 (BoyaoWang430) opened and closed unmerged the same day | [PR #958](https://github.com/bytedance/sonic/pull/958) |
-| 2026-06-26 | PR #959 (liuq19) opened. First version used RISE `ubuntu-24.04-riscv` runners (Go 1.25) | [PR #959](https://github.com/bytedance/sonic/pull/959) |
-| 2026-06-26 | Commits 1acb09d (RISE-runner workflow) and f001568 (go1.22 riscv64 test) | [1acb09d](https://github.com/bytedance/sonic/commit/1acb09dcc7b0a01e1e88cca8740f3474be733278), [f001568](https://github.com/bytedance/sonic/commit/f0015681aac09881fd4a718c44a0844e5d5f06fc) |
-| 2026-07-29 | PR #959 commit b921ae1 "ci: add RISC-V QEMU compile and smoke tests" | [PR #959](https://github.com/bytedance/sonic/pull/959) |
-| 2026-10-16 | PR #998 opened (riscv64 `found bad pointer in Go heap` fix) | [PR #998](https://github.com/bytedance/sonic/pull/998) |
-| 2026-10-20 | PR #998 merged by liuq19 | [PR #998](https://github.com/bytedance/sonic/pull/998) |
-| 2026-10-26 | PR #959 commit 6eb5028 merges main | [PR #959](https://github.com/bytedance/sonic/pull/959) |
-| 2026-10-27 | v1.15.5 released; its notes list #998 | [releases](https://github.com/bytedance/sonic/releases) |
-| 2026-11-06 | PR #959 last updated, still open, `mergeable_state` blocked | [PR #959](https://github.com/bytedance/sonic/pull/959) |
+| 2023-10-15 | Issue #538 opened for loong64 "missing function body" in internal/rt/gcwb.go; reply: sonic only supports amd64. Closed 2023-10-31 | [#538](https://github.com/bytedance/sonic/issues/538) |
+| 2024-10-06 | Comment on #538 reports the same error on loong64 and riscv64 at internal/rt/fastmem.go:145:6 (v1.12.3) | [#538](https://github.com/bytedance/sonic/issues/538) |
+| 2026-06-26 | PR #958 (BoyaoWang430) adds a riscv64 asm stub for internal/rt.MoreStack; closed same day by author, unmerged | [#958](https://github.com/bytedance/sonic/pull/958) |
+| 2026-06-26 | PR #959 (maintainer liuq19) opened: riscv64 CI workflow; retitled 2026-07-29 to QEMU compile and smoke tests | [#959](https://github.com/bytedance/sonic/pull/959) |
+| 2026-10-20 | PR #998 merged (merge commit 02863a8): fixes riscv64 "found bad pointer in Go heap" in fallback AST scanners | [#998](https://github.com/bytedance/sonic/pull/998) |
+| 2026-10-26 | wdp2020 approves #959 ("LGTM"); shenyj3 had approved earlier; still unmerged on 2026-12-04 | [#959](https://github.com/bytedance/sonic/pull/959) |
+| 2026-10-27 | v1.15.5 released; release notes list #998 | [releases](https://github.com/bytedance/sonic/releases) |
 
-Key contributors: liuq19 (ByteDance, sole maintainer actor on riscv64 work) and BoyaoWang430 (external, #958). No human reviewer commented on any of the three PRs; only bots (Copilot, Codex, Codecov, CLA assistant) did.
-
-Fully upstream? No. riscv64 works only through the existing `encoding/json` fallback. No native riscv64 code exists. Only the GC fix (#998) is merged. The CI PR (#959) is open.
-
-First riscv commit on main: none. `git log --grep` for riscv, risc-v and rv64 on a clone with all refs found nothing. No RISC-V issue exists.
-
-Discrepancy: one listing shows a merge commit `47b1052c3f740092e1a6456c8f5f0366d88ccb59` for #958, but the GitHub API reports `merged: false` and the head commit is on the contributor's fork. Treat #958 as unmerged.
+Key contributors: liuq19 (ByteDance, maintainer, #959 and #998), wdp2020 and shenyj3 (reviewers, affiliation not established), BoyaoWang430 (#958, affiliation not established). Fully upstream: no. The only upstreamed riscv64 item is the #998 fix; the CI is unmerged. How the "missing function body" build failure from #958 and #538 was resolved on main is not established; main contains `internal/rt/asm_compat.s`, a 10-line no-op `MoreStack` stub tagged for non-amd64 builds, which is the likely mechanism, but the commit that introduced it is not identified (shallow history) [NEEDS VERIFICATION]. Main contains no riscv64-named asm file, consistent with #958 (which adds `internal/rt/asm_riscv64.s`) being closed unmerged.
 
 ## 3. Upstream Support Tier
 
-There is no formal tier policy. Support is defined by build tags and CI. The README states "CPU: AMD64 / (ARM64, need go1.20 above)". riscv64 is not listed.
-
-Build tags: amd64 (go1.17+) and arm64 (go1.20+) get the JIT/native path, `(amd64 && go1.17 && !go1.28) || (arm64 && go1.20 && !go1.28)`. Everything else, including riscv64, compiles the fallback, `(!amd64 && !arm64) || go1.28 || !go1.17 || (arm64 && !go1.20)`.
+No formal tier policy exists. The README lists "CPU: AMD64 / (ARM64, need go1.20 above)"; RISC-V is not listed. No riscv64 CI runs on main, and no release is gated on riscv64.
 
 | Aspect | amd64 | arm64 | riscv64 |
 |---|---|---|---|
-| Native/SIMD path | Yes (AVX2/SSE) | Yes (NEON, go1.20+) | None |
-| JIT | Yes | Yes (added December 2025, commit cf05f5f) | None |
-| CI on main | test-x86, compatibility, fuzzing, benchmark | test-arm64, compatibility | None |
-| Official binaries | Go source only | Go source only | Go source only |
-| Listed in README | Yes | Yes (go1.20+) | No |
+| README listed | Yes | Yes (Go 1.20+) | No |
+| CI on main | test-x86.yml, compatibility_test.yml | test-arm64.yml (ubuntu-24.04-arm, macos-15) | None |
+| Native/JIT | Yes | Yes (JIT, NEON, SVE) | No (encoding/json fallback) |
+| Official binaries | n/a (Go source module) | n/a | n/a |
 
 ## 4. Technical Architecture and RISC-V-Specific Subsystems
 
-riscv64 has no native implementation at all (checked at commit 4640e45). `find -name '*riscv*'` returns nothing. `riscv` appears only in the GOARCH-name list in `tools/asm2arm/arm.py`, which is not a RISC-V backend. No code for `riscv`, `riscv64`, `rvv` or `vfloat32m1_t` exists. No RVV, Zba or Zbb use exists. Whether any `//go:build riscv64` tags exist is unknown. [NEEDS VERIFICATION]
+Build tags select the implementation. Native and JIT: `(amd64 && go1.17 && !go1.28) || (arm64 && go1.20 && !go1.28)`. Fallback: `(!amd64 && !arm64) || go1.28 || !go1.17 || (arm64 && !go1.20)`, which riscv64 takes (as do loong64, ppc64le, s390x). File counts with the architecture in the file name (main at HEAD c5d2649, 2026-12-04): amd64 68, arm64 77, riscv64 0. `internal/native` has `avx2/`, `sse/`, `neon/` and dispatch files only for amd64 and arm64. `native/simd.h` has an AVX2 section and a "TODO: support NEON, AVX512" comment; no RVV path.
 
 | Component | amd64 | arm64 | riscv64 |
 |---|---|---|---|
-| SIMD parsing, skip, validation (`native/*.c` compiled to asm) | Hand-tuned reference, machine-translated asm | NEON asm in `internal/native/neon/` | Missing |
-| JIT decoder and encoder | Yes | Yes | Missing |
-| Number conversion (`f64toa`, `i64toa`, `vnumber`) | Native asm | Native asm | Missing |
-| `MoreStack` / `internal/rt` | `asm_amd64.s` | arm64 files | Scalar: generic `asm_compat.s` stub (`!noasm,!amd64`) |
-| Public APIs (decoder, encoder, AST, utf8, unquote) | Sonic code | Sonic code | `encoding/json` fallback, not sonic code |
+| SIMD scanners/parsers (skip, vstring, vnumber, validate_utf8, quote/unquote) | AVX2 and SSE, generated from C | NEON (SVE added) | Missing; Go/encoding/json fallback |
+| Number formatting (f64toa, i64toa, ...) | Native asm | Native asm | Missing; standard library |
+| JIT decoder/encoder | Yes (x86 encoder) | optdec/VM, JIT added Dec 2025 | Missing |
+| internal/rt MoreStack | Native | Native | No-op stub in asm_compat.s [NEEDS VERIFICATION on origin] |
+| Base64 | base64x SIMD | base64x | Stdlib fallback (base64_compat.go) |
+| Public API (Marshal/Unmarshal/ast) | Full | Full | Functional via compat fallback |
 
-File counts: 68 files named `*amd64*`, about 70 named `*arm64*` (23 `.s` files, nearly all in `internal/native/neon/`), 0 for riscv64.
-
-Fallback files used by riscv64: `compat.go`, `ast/api_compat.go`, `decoder/decoder_compat.go`, `encoder/encoder_compat.go`, `internal/encoder/alg/spec_compat.go`, `unquote/unquote_fallback.go`, `utf8/utf8_fallback.go`, `internal/compat/warn.go`. `compat.go` sets `apiKind = UseStdJSON`, and `Pretouch` does nothing.
-
-GC barrier-related issue: the fallback scanners created a one-past-the-end `unsafe.Pointer`. See Section 11 (#998).
+No RISC-V ISA extensions are used; there is no RVV, Zba or Zbb code.
 
 ## 5. Build System, Cross-Compilation, and Toolchain
 
-Sonic is pure Go. There is no CMake, Dockerfile, configure script or build documentation for riscv64. No BUILDING.md, INSTALL or cross-compilation doc exists. `go.mod` declares `go 1.18`. The README says Go 1.24.0 is not supported (golang/go#71672); use a newer Go or `-ldflags="-checklinkname=0"`. No C toolchain is needed for the fallback.
+Sonic is pure Go with no CMake, Dockerfile or configure step. On riscv64 no C is compiled and cgo is not needed.
 
-Observed build state on `main` (clone at 4640e45):
-- The root package builds with `GOARCH=riscv64 go build .`.
-- `GOARCH=riscv64 go build ./...` fails. `internal/decoder/api` imports `internal/native`, and all its Go files are excluded by build constraints (dispatch files exist only for amd64 and arm64). Output was cut at the first error, so other failing packages are not known. Per-package builds are not verified.
-- PR #958 reported `internal/rt/fastmem.go:145:6: missing function body`. On `main`, `internal/rt/asm_compat.s` supplies the `MoreStack` stub, so #958's file is not needed. That `main` state was verified from the clone; the reason #958 was closed is not recorded.
+- Native: `go build ./...` and `go test ./...`
+- Cross-compile: `GOOS=linux GOARCH=riscv64 go build ./...`
+- Cross-compile tests: `GOOS=linux GOARCH=riscv64 go test -c .`
 
-Commands (inferred from standard Go tooling, not from repo docs; not confirmed):
-
-    GOOS=linux GOARCH=riscv64 go test -c .
-    qemu-riscv64 ./sonic.test -test.v
-
-The existing `scripts/qemu.sh` is amd64 only. It builds QEMU 6.2.0 and runs `qemu-x86_64 -cpu max ./sonic.test -test.v`.
-
-Under QEMU, PR #959 runs Go 1.22.12 and Go 1.26.5. `-race` on linux/riscv64 needs Go 1.26 (review thread by copilot-pull-request-reviewer on #959). PR #998 used QEMU 8.2.2 with Go 1.26.9 and 1.27.2.
+Only a Go toolchain is required (go.mod `go 1.18`; README: Go 1.18 to 1.27; Go 1.24.0 unsupported per golang/go#71672). These commands are inferred from build tags and not run [NEEDS VERIFICATION]. Repo scripts `scripts/build-x86.sh` (clang-13) and `scripts/build-arm.sh` regenerate native code for x86 and arm64 only; `scripts/qemu.sh` runs amd64 tests on arm hosts and is not riscv-related. Known build failure: "internal/rt/fastmem.go:145:6: missing function body" on riscv64 for v1.12.3 ([#538](https://github.com/bytedance/sonic/issues/538), [#958](https://github.com/bytedance/sonic/pull/958)). QEMU is used in the unmerged [PR #959](https://github.com/bytedance/sonic/pull/959) (docker/setup-qemu-action with riscv64/ubuntu:24.04).
 
 ## 6. Feature Coverage and Gap Analysis vs arm64 and amd64
 
 | Feature | amd64 | arm64 | riscv64 |
 |---|---|---|---|
-| Sonic decoder/encoder | Yes | Yes | No, `encoding/json` |
-| JIT | Yes | Yes | No |
-| `Pretouch` | Effective | Effective | No-op |
-| SIMD skip/validate | Yes | Yes | No |
-| Root package builds | Yes | Yes | Yes |
-| `go build ./...` | Yes | Not stated | Fails (see Section 5) |
+| JSON Marshal/Unmarshal | Native | Native | encoding/json wrapper |
+| ast (generic access) | Native scanners | Native scanners | Go fallback scanners |
+| JIT codecs | Yes | Yes | No |
+| SIMD | AVX2/SSE | NEON/SVE | None |
+| UseUnicodeErrors assertion | Tested | Tested | Native-only; test skipped on fallback (#998) |
 
-Functional gaps: sonic-specific behavior is absent on riscv64. Example: PR #998 skipped the native-only `UseUnicodeErrors` assertion when the build uses the `encoding/json` fallback, so semantics differ from the native path.
-
-Performance gaps: Data not available. No riscv64 benchmark figures are published. The [OpenBenchmarking page](https://openbenchmarking.org/test/pts/sonicjson-1.0.0) has no numbers. By construction, riscv64 gets `encoding/json` performance, so sonic's speedup does not apply.
-
-Reference data from other architectures (not riscv64): PR #645 (merged 2024-07-08) reports that the new non-JIT arm64 decoder/encoder runs about 1.7x JIT on Unmarshal/Interface and 1.0x on Unmarshal/Concrete, and 0.7x and 0.6x on Marshal/Interface and Marshal/Concrete. Geomean decoder time dropped 34.88% versus main on the amd64 run. n=5, benchstat, Intel Xeon Platinum 8260. Issue #786: the maintainer stated arm64 JIT was missing (April 2025) and decoding on ARM is "very close to x86". This is [NEEDS VERIFICATION] for riscv64 relevance.
-
-Security hardening gaps: Data not available.
-
-NaN / floating-point semantics: Data not available.
+Functional gaps: sonic-specific behaviour that depends on native code (for example the UseUnicodeErrors option assertion skipped on fallback in [PR #998](https://github.com/bytedance/sonic/pull/998)) is not exercised on riscv64. Performance gap: riscv64 gets no speedup over the standard library; no riscv64 benchmark data was found in issues or PRs; absence elsewhere is not confirmed [NEEDS VERIFICATION]. Security hardening: Data not available. NaN / floating-point semantics: Data not available; no riscv64-specific issue was found.
 
 ## 7. CI/CD Infrastructure
 
-No riscv64 CI exists on `main`. All files in `.github/workflows` at commit 4640e45 were checked (`benchmark.yml`, `compatibility_test-windows.yml`, `compatibility_test.yml`, `fuzzing.yml`, `lint.yml`, `test-arm64.yml`, `test-x86.yml`, `.ignore_words`). A case-insensitive grep for riscv, risc-v and qemu found nothing. No `.gitlab-ci.yml`, `Jenkinsfile` or `.cirrus.yml` exists. All workflows trigger only on `pull_request`.
+Main has no riscv64 CI. All seven workflows in [.github/workflows](https://github.com/bytedance/sonic/tree/main/.github/workflows) (benchmark, compatibility_test, compatibility_test-windows, fuzzing, lint, test-arm64, test-x86) contain no match for riscv, risc-v or qemu. All use `on: pull_request` only (no push, schedule or dispatch). No other CI config (.gitlab-ci.yml, Jenkinsfile, .cirrus.yml) exists.
 
 | Aspect | amd64 | arm64 | riscv64 |
 |---|---|---|---|
-| Workflow | `test-x86.yml`, `compatibility_test.yml` | `test-arm64.yml`, `compatibility_test.yml` | None on main |
-| Runners | ubuntu-latest, windows-latest, macos-15-intel | ubuntu-24.04-arm, macos-15 | None (PR #959: ubuntu-24.04 with QEMU) |
-| Go versions | 1.18, 1.21, 1.25, 1.27.0-rc.2 (test-x86) | 1.18 to 1.25 plus 1.27.0-rc.2 (compat) | PR #959: 1.22.12 and 1.26.5 (`-race`) |
-| Native hardware | Yes | Yes | No |
+| Workflow | test-x86.yml | test-arm64.yml | None on main |
+| Runners | ubuntu-latest, windows-latest, macos-15-intel | ubuntu-24.04-arm, macos-15 | n/a |
+| Go versions | 1.18.x, 1.21.x, 1.25.x, 1.27.0-rc.2 | 1.20.x, 1.22.x, 1.25.x, 1.27.0-rc.2 | n/a |
+| Hardware | GitHub-hosted | GitHub-hosted | n/a |
 
-PR #959 (open) adds `.github/workflows/test-riscv64.yml` (110 lines): `ubuntu-24.04`, `docker/setup-qemu-action@v4`, `riscv64/ubuntu:24.04` container. The compile step runs `go test -run "^$"` on about 20 packages plus `./issue_test` and `./generic_test`. The test step runs only `TestCompat(UnmarshalStd|MarshalStd|EncoderStd|DecoderStd)`. The stated reason for skipping the full suite is that stress tests such as `ast.TestGC_Encode` are too slow under QEMU. The PR says native validation would still need a RISC-V runner. Its two outdated unresolved Codex review threads asked to drop `-race` for Go 1.25 and to exclude native-only internal packages. The earlier draft used RISE `ubuntu-24.04-riscv` runners; the current one does not. The reason for the switch is stated as avoiding dependence on the RISE self-hosted runner GitHub App.
-
-RISE: no confirmed use of RISE runners and no RISE funding for sonic. The [RISE runners announcement](https://riseproject.dev/2026/03/24/announcing-the-rise-risc-v-runners-free-native-risc-v-ci-on-github/) (2026-03-24) was not fetched in full and is not known to mention sonic. No RISE blog post mentions sonic.
+Open [PR #959](https://github.com/bytedance/sonic/pull/959) adds `.github/workflows/test-riscv64.yml` (110 lines): QEMU emulation on GitHub-hosted ubuntu-24.04, not RISE self-hosted runners and not native hardware. Go 1.22.12 compiles and starts all supported test binaries (`-run "^$"`); Go 1.26.5 does the same with `-race`; four root-package tests (`TestCompat(UnmarshalStd|MarshalStd|EncoderStd|DecoderStd)`) run for real. The full suite is skipped because stress tests such as ast.TestGC_Encode are too slow under QEMU. The PR page also mentions ubuntu-24.04-riscv runners and Codecov riscv64 flags, which is not reconciled with the later QEMU description (possible earlier revision) [NEEDS VERIFICATION]. Codecov on the PR: 53.45% vs 51.86% on main. It has two approvals and is unmerged since 2026-06-26; the blocker is not stated.
 
 ## 8. Distribution and Release Status
 
-No riscv64 binary or package was found in any channel:
-- Project graph (Ubuntu resolute riscv64): empty. PyPI: HTTP 404 (not applicable; Go library).
-- Ubuntu 26.04 has no bytedance/sonic package. The `sonic`/`libsonic*` packages are unrelated speech-synthesis software.
-- Arch RISC-V: inconclusive (page may render with JavaScript).
-- GitHub releases (v1.15.5, loader/v0.5.3, v1.15.4): release assets are unknown; notes mention no riscv64 build. v1.15.5 (2026-10-27) notes list #998.
-- Go module proxy: `@latest` is v1.15.5, source only.
-- A Debian package `golang-github-bytedance-sonic-dev` was not queried. It would be an architecture-independent source package.
+Sonic is a Go source module distributed through the Go module proxy; latest is v1.15.5 (2026-10-26T06:18:24Z per the [module proxy](https://proxy.golang.org/github.com/bytedance/sonic/@v/list); the [releases page](https://github.com/bytedance/sonic/releases) shows 27 Oct). Go source modules carry no architecture-specific binaries. Data not available: GitHub release asset filenames; each release shows "Assets 2", presumably the auto-generated source archives [NEEDS VERIFICATION]. No release notes mention riscv64 explicitly. PyPI: no project named bytedance/sonic, sonic or bytedance-sonic, so no wheels. RISE wheel builder: not listed. Ubuntu 26.04 (resolute): not verified; Debian has no source package golang-github-bytedance-sonic. Arch Linux RISC-V: not verified.
 
-To get a working build: `go get` the module and build with `GOARCH=riscv64`. Only the `encoding/json` fallback runs. Build the root package, not `./...`.
+To use sonic on riscv64: `go get github.com/bytedance/sonic@v1.15.5` or later (includes the #998 GC fix) and build with the Go toolchain. The result is the encoding/json fallback.
 
 ## 9. Dependencies
 
-Manifest `go.mod` also lists bytedance/gopkg v0.1.3, bytedance/sonic/loader v0.5.3, davecgh/go-spew and stretchr/testify (test only). None of the Go modules has a `-dev` package for riscv64 in Ubuntu 26.04 under the guessed names (graph: not found). Go modules are built from source, so this does not block `go build`.
+Source: [go.mod](https://github.com/bytedance/sonic/blob/main/go.mod). Ubuntu package presence and riscv64 status below are not verified against a package database. Go "-dev" packages are Architecture: all, so presence in Ubuntu does not confirm riscv64 builds.
 
 | Name | Role | riscv64 build | riscv64 test | riscv64 release | Community |
 |---|---|---|---|---|---|
-| Go | build-dependency, critical | Supported (the compiler targets riscv64; see [project-reports/go.md](project-reports/go.md)). Sonic needs 1.18+ in `go.mod` | PR #959 uses 1.22.12 and 1.26.5 under QEMU | Not checked here | Listed in projects.yml with a report |
-| klauspost/cpuid | runtime-dependency, critical (v2.2.9) | Likely yes: issue #158 "Support RISC-V" closed as completed 2026-06-16; the fix is unconfirmed [NEEDS VERIFICATION] | Unknown | Unknown | No report |
-| cloudwego/base64x | runtime-dependency, critical (v0.1.6) | Unknown. amd64 asm implies a pure-Go fallback is needed (inferred, not checked) | Unknown | Unknown | No riscv64 status found |
-| twitchyliquid64/golang-asm | runtime-dependency, optional (v0.15.1) | Unknown. Old fork of the Go assembler; not checked | Unknown | Unknown | No riscv64 status found |
-| golang.org/x/arch | runtime-dependency, optional (2021 pseudo-version) | Unknown | Unknown | Unknown | Unknown |
-| golang.org/x/sys | runtime-dependency, optional | Supported (riscv64 files exist) | Unknown | Unknown | See [project-reports/golang-org-x-sys.md](project-reports/golang-org-x-sys.md) |
-| QEMU | test-dependency, optional | Not applicable | Used by PR #959 (docker/setup-qemu-action@v4); #998 used QEMU 8.2.2; `scripts/qemu.sh` builds 6.2.0 for amd64 | Not applicable | Emulation only, no native hardware |
-| bytedance/gopkg | Utility library | Pure Go (assumed) | Unknown | Unknown | Unknown |
-| bytedance/sonic/loader | JIT code loader | Unknown | Unknown | Unknown | Unknown |
+| Go | Build toolchain (critical) | Go has supported linux/riscv64 since 1.14 | Data not available | Official linux-riscv64 tarballs (go.dev/dl, used by PR #959) | [RISE Go post](https://riseproject.dev/2025/04/04/advancing-go-on-risc-v-progress-through-the-rise-project/) |
+| cloudwego/base64x | SIMD-assisted base64 (critical at runtime; v0.1.6) | Not verified (source not read); sonic has a stdlib base64_compat.go for non-amd64 | Not verified | Source module; not in Ubuntu resolute | No riscv64 issues found |
+| klauspost/cpuid | CPU feature detection for SIMD dispatch (optional; v2.2.9) | Believed to build; not verified | Not verified | Source module; golang-github-klauspost-cpuid-dev present in resolute | [Issue "Support RISC-V"](https://github.com/klauspost/cpuid/issues/158), closed |
+| twitchyliquid64/golang-asm | Go assembler fork used by the amd64 JIT (optional; v0.15.1) | Not verified | Not verified | Source module; not found in Ubuntu resolute | No riscv64 issues found; unmaintained since about 2021 [NEEDS VERIFICATION] |
+| golang.org/x/arch | Disassemblers for tools and tests (test dependency; 2021 pseudo-version) | Pure Go; not verified | Not verified | Source module; golang-golang-x-arch-dev present in resolute | Not verified: no riscv64 report found |
+| bytedance/gopkg | Utility library (optional; v0.1.3) | Not verified | Not verified | Source module | No riscv64 issues found |
 
-Deep dive: the dependencies tied to numerics, SIMD or JIT are cloudwego/base64x, golang-asm and loader. All have unknown riscv64 status. Because the fallback path avoids the JIT, golang-asm and loader are likely not exercised on riscv64 [NEEDS VERIFICATION]. Whether the root package imports base64x or cpuid on riscv64 builds was not checked. cpuid must at least compile.
+Additional dependencies found: `github.com/bytedance/sonic/loader` v0.5.3 (same repo, JIT code loader, used only by amd64/arm64 JIT paths; no riscv code), `golang.org/x/sys` v0.22.0 (indirect, in resolute), `davecgh/go-spew`, `stretchr/testify`, `pmezard/go-difflib`, `gopkg.in/yaml.v3` (tests only, pure Go). On riscv64 the JIT-related dependencies (golang-asm, loader, cpuid) are not exercised because the fallback build excludes those paths [NEEDS VERIFICATION, inferred from build tags].
 
 ## 11. Known Bugs and Active Issues
 
-No riscv64 issue exists on GitHub (searches for `riscv`, `riscv64` and "risc-v rv64 RISC-V support" found no real hits). Discarded as not RISC-V: #405 (linux/arm int overflow, closed), #78 (no AVX2 SIGILL, closed), #538 (loong64 build error, closed), #227 (Apple M1, closed).
+No riscv64 issues exist in bytedance/sonic (only #538 mentions riscv64, via a comment; no issues on riscv64 NaN/floating-point or performance were found).
 
 | ID | Title | Status | Severity | Notes |
 |---|---|---|---|---|
-| [#998](https://github.com/bytedance/sonic/pull/998) | fix(ast): avoid GC-visible end pointers in fallback scanners | Merged 2026-10-20, in v1.15.5 | High (runtime fatal error) | Correctness bug, see below |
-| [#959](https://github.com/bytedance/sonic/pull/959) | ci: add RISC-V QEMU compile and smoke tests | Open, blocked | Medium | CI only. Blocking reason unknown (branch protection and checks not inspected) |
-| [#958](https://github.com/bytedance/sonic/pull/958) | fix(rt): support riscv64 fallback build | Closed unmerged | Low | `MoreStack` stub; `main` has `asm_compat.s` |
-| [#970](https://github.com/bytedance/sonic/issues/970) | arm64 CPU-profiling "traceback stuck" crash | Open | Not riscv64 | Native-code unwinding; unlikely to apply to riscv64 |
+| [#998](https://github.com/bytedance/sonic/pull/998) | fix(ast): avoid GC-visible end pointers in fallback scanners | Merged 2026-10-20, in v1.15.5 | High (correctness, runtime fatal) | Fallback scanners kept a one-past-the-end pointer live across a GC safe point; riscv64 fatal "found bad pointer in Go heap". QEMU 8.2.2, Go 1.26.9 and 1.27.2: unpatched 20/20 failed, patched 20/20 passed |
+| [#538](https://github.com/bytedance/sonic/issues/538) | loong64 compile error | Closed 2023-10-31 | Medium | riscv64 mentioned in a 2024-10-06 comment (v1.12.3, fastmem.go:145); not riscv64-specific |
+| [#958](https://github.com/bytedance/sonic/pull/958) | support riscv64 fallback build | Closed, unmerged | Medium | MoreStack asm stub |
+| [#959](https://github.com/bytedance/sonic/pull/959) | RISC-V QEMU compile and smoke tests | Open | n/a | CI only |
 
-Correctness bug (fixed): on linux/riscv64, `found bad pointer in Go heap`. Cause: a one-past-the-end `unsafe.Pointer` from `rt.IndexChar(src, len(src))` stayed live across a GC safe point after inlining. The fix derives start and end scan addresses from the string base with `uintptr` arithmetic. Files: `ast/decode.go`, `internal/utils/skip.go`, `ast/decode_gc_test.go`, `api_test.go` (+102/-17). Validation under QEMU 8.2.2:
-
-| Go | Unpatched | Patched |
-|---|---|---|
-| 1.26.9 | 20/20 failed | 20/20 passed |
-| 1.27.2 | 20/20 failed | 20/20 passed |
-
-A Codex P1 review thread noted the same pattern when `pos == len(src)` (for example `ast/search.go:_ValidSyntax`); it is resolved, and the final body says start addresses are also derived from the base pointer. Codecov reported 76% patch coverage. Release mapping to v1.15.5 is inferred from dates and the release notes, and the tag content was not confirmed.
-
-The original report that this class of bug has similar sites elsewhere in the fallback code is not made; other occurrences were not audited. Floating-point issues: none found.
+Correctness bugs: the #998 class of bug (GC-unsafe unsafe.Pointer arithmetic) was found by manual QEMU testing, not by CI; without riscv64 CI on main, similar regressions would not be caught. #998 is merged (merge commit 02863a8) and the release notes list it.
 
 ## 12. Objections and Upstream Blockers
 
-- Stated objections: none found. No maintainer comment on any riscv64 PR; only bot comments.
-- Technical blockers for native work: native code is generated from C through asm2asm/clang for amd64/arm64 only. There is no riscv64 dispatch file in `internal/native/`. A riscv64 port would require a new backend and generator support (inference from the repo structure, not a stated maintainer position).
-- `go build ./...` fails on riscv64 (Section 5); #959 review threads flagged this and the threads remain unresolved but outdated.
-- Organizational: single-company governance, issue-first PR rule. The sole active riscv64 contributor is liuq19. #958 was closed without a recorded reason.
-- Acceptance probability: Data not available. The maintainer has himself authored the CI PR and the GC fix, which indicates acceptance of fallback-level support. No evidence on native ports. The arm64 precedent shows third-party ports are accepted.
+Stated objections: none to riscv64 specifically. The 2023 reply in #538 that sonic supports only amd64 predates arm64 support. Technical blockers: a native riscv64 backend needs a RVV (or scalar) native kernel set, a riscv64 asm conversion tool (the existing asm2arm tool targets arm64 only), a riscv64 JIT encoder and loader work; Go 1.28 build constraints currently disable native paths on all architectures [NEEDS VERIFICATION]. Organizational blockers: ByteDance maintainers are the reviewers; PR #959 has sat approved but unmerged since 2026-10-26 with no stated reason. Acceptance probability: fallback-mode fixes and CI have been accepted or are approved (#998 merged, #959 approved); native riscv64 acceleration has no upstream proposal, so acceptance cannot be assessed. RISE involvement: none found. ByteDance is not listed on the [RISE members page](https://riseproject.dev/members/); "Douyin Vision Co., Ltd." is a General member, but no link to sonic was found and its relation to ByteDance is unconfirmed.
 
 ## 13. Readiness Assessment
 
 - **Color:** orange (optimization-absent)
 - **Release provider:** none
-- **Optimization level:** absent. Scalar fallback only: no riscv64 native/SIMD/JIT code, and it falls back to `encoding/json`, so sonic's speedup does not apply.
-- Operations lacking RISC-V implementations: SIMD parsing, skip and validation, number conversion, the JIT decoder and encoder, and quote/unquote native code. Extensions that would be relevant to a native port: RVV (vector). Zba and Zbb are also candidates for scalar bit operations. [NEEDS VERIFICATION]: no sonic-side work on any extension exists. A separate repository, sonic-cpp, has [PR #141](https://github.com/bytedance/sonic-cpp/pull/141) "riscv: use zbb support riscv" (merged 2026-07-17 state unconfirmed). It is not sonic.
+- **Optimization level:** absent. Sonic's value comes from amd64/arm64 JIT and SIMD; riscv64 gets a thin `encoding/json` wrapper with no speedup over the standard library. Operations lacking riscv64 implementations: all SIMD scanners and parsers, number formatting, JIT decoder and encoder, base64 acceleration. A closing path would be RVV native kernels plus a riscv64 JIT/loader (not proposed upstream).
 
-Justification: there is no riscv64 CI on main. All workflows in [.github/workflows](https://github.com/bytedance/sonic/tree/main/.github/workflows) are x86/arm64 only, and no distro or upstream riscv64 artifact exists, so the primary grade is orange. Sonic's value is JSON speed via amd64 AVX2/SSE and arm64 NEON/JIT. riscv64 has zero native code and only runs through the `encoding/json` fallback (compat.go), so the optimization cap is also orange. It is not red: the root package builds and the fallback works (a riscv64 GC bug was fixed in [PR #998](https://github.com/bytedance/sonic/pull/998), released in v1.15.5).
+Justification: there is no RISC-V-specific code in the repo (the only "riscv" string is a GOARCH list in [tools/asm2arm/arm.py](https://github.com/bytedance/sonic/blob/main/tools/asm2arm/arm.py)), main has no riscv64 CI ([workflows](https://github.com/bytedance/sonic/tree/main/.github/workflows)), and the [README](https://github.com/bytedance/sonic) lists only AMD64 and ARM64. The library builds and runs via the fallback and a riscv64 GC bug was fixed in [PR #998](https://github.com/bytedance/sonic/pull/998) (v1.15.5), so the grade is orange rather than red. No distribution floor was applied: Ubuntu riscv64 availability is not verified and no Debian-style package was found.
 
-Pending work: open [PR #959](https://github.com/bytedance/sonic/pull/959) (liuq19, ByteDance maintainer) adds a QEMU-based riscv64 workflow: compile-only for most packages, runs only 4 TestCompat* fallback tests, Go 1.22.12 and 1.26.5 `-race`. If merged it would give build plus partial smoke tests, still on emulation, and would not change the optimization cap. An earlier draft used RISE ubuntu-24.04-riscv runners, but the current one does not. PR #958 (asm stub for MoreStack) closed unmerged; main already has asm_compat.s. No native riscv64 work or tracking issue exists. `GOARCH=riscv64 go build ./...` fails because `internal/decoder/api` imports `internal/native`, which has no riscv64 files.
+Pending work: open [PR #959](https://github.com/bytedance/sonic/pull/959) (liuq19, approved by shenyj3 and wdp2020, unmerged) would add QEMU compile and smoke CI. That is partial testing under emulation, so it would justify yellow at best, while the optimization cap (absent) keeps the grade at orange. Closed PR #958 was not merged. No RISE involvement was found. No RVV or JIT backend is planned upstream. A reportedly existing riseproject-dev/sw-ecosystem [PR #10](https://github.com/riseproject-dev/sw-ecosystem/pull/10) (2026-11-17) also grades sonic orange; this rests on a secondary summary only [NEEDS VERIFICATION].
 
 ## 14. Investment Analysis
 
-RISE check: no RISE funding or runner use for sonic was found. RISE has a free [RISC-V runners service](https://github.com/riseproject-dev/riscv-runner) (announced 2026-03-24) that could supply native hardware. The effort figures below are my estimates, not from the research findings.
+RISE check: no RISE blog post, repository, runner use or funded work for sonic was found (the 10 most recent RISE posts have no match for "sonic"; no riseproject-dev repository for sonic was found; the full org repository list is not verified). Effort figures below are estimates by the author, not sourced from upstream.
 
 ### 14.1 Functional Enablement
-Make `go build ./...` pass on riscv64 (build constraints around `internal/decoder/api` and `internal/native`), and audit other fallback code for GC-visible end pointers like the one fixed in #998. Support in #959 and #998 already covers the root package smoke path. Do not size #958 (not needed on main).
+
+The fallback already works; remaining work is keeping it working. Land the CI in #959 (review nudge, rebase: the branch was 101 commits behind main), and add regression tests for GC-unsafe pointer patterns in the fallback scanners. If native acceleration is wanted, it is a separate large effort (see 14.2).
 
 ### 14.2 Performance Optimization
-A native riscv64 backend (RVV and scalar bit-manipulation extensions) means a riscv64 target in the asm2asm/C pipeline plus dispatch and a decision on JIT. No upstream design exists, and the maintainers have not been engaged. Benchmarks first: no riscv64 baseline exists, so measure the `encoding/json` fallback on hardware before sizing a port.
+
+No riscv64 speedup exists. Options: (a) accept the encoding/json fallback (zero cost, no gain); (b) write RVV kernels for the C sources in `native/`, a riscv64 asm conversion tool, and riscv64 JIT and loader support, a multi-quarter project that needs ByteDance maintainer agreement (no upstream proposal exists). Before sizing, benchmark the fallback against alternative Go JSON libraries on riscv64 hardware; no riscv64 benchmark data was found.
 
 ### 14.3 CI/CD Infrastructure
-Land and extend #959. Add a native-hardware job on RISE runners (a prior draft already targeted `ubuntu-24.04-riscv`). Add a push or schedule trigger, since all workflows run only on `pull_request`.
+
+Merge PR #959 (QEMU smoke), then extend to a native riscv64 runner (RISE or vendor hardware) running the full suite on push/schedule, since the QEMU workflow skips stress tests and main workflows trigger on pull_request only.
 
 ### 14.4 Ecosystem Enablement
-Verify riscv64 builds and tests of cpuid, base64x, golang-asm and x/arch (all unknown). Section 10 is omitted: no dependent package ecosystem that must be enabled on riscv64 applies.
+
+Not applicable; sonic has no significant dependent package ecosystem that must be enabled on riscv64 (Section 10 omitted). Downstream Go projects that import sonic already build via the fallback.
 
 ### 14.5 Summary Table
+
 | Area | Work Item | Effort (person-weeks) | Owner | Priority |
 |---|---|---|---|---|
-| Functional | Fix `go build ./...` on riscv64; audit fallback for GC-pointer bugs | 1-2 | Sonic maintainers / contributor | High |
-| Functional | Verify riscv64 build and test of base64x, cpuid, golang-asm, x/arch | 1-2 | Contributor | High |
-| Performance | Benchmark fallback on native riscv64 hardware | 1 | Contributor | Medium |
-| Performance | Native riscv64 backend (RVV, bit-manip) with upstream design issue | 20+ (rough estimate) | Contributor with maintainer buy-in | Low until demand shown |
-| CI/CD | Merge #959, add native RISE-runner job and push/schedule trigger | 1-2 | liuq19 / contributor | High |
+| Functional | Push #959 to merge; fix review feedback and rebase | 1 | Upstream maintainer / contributor | High |
+| Functional | Verify base64x, cpuid and golang-asm build and test on riscv64 | 1 | Contributor | Medium |
+| CI/CD | Native riscv64 runner running the full suite | 2-3 | RISE / vendor | Medium |
+| Performance | riscv64 benchmark of fallback vs alternatives | 2 | Contributor | Medium |
+| Performance | RVV native kernels, asm conversion tool, JIT and loader port | 40+ (rough estimate) | Vendor with upstream agreement | Low |
 
 ## 15. References
 
 - [bytedance/sonic repository](https://github.com/bytedance/sonic)
-- [Workflows directory](https://github.com/bytedance/sonic/tree/main/.github/workflows)
-- [PR #958](https://github.com/bytedance/sonic/pull/958)
-- [PR #959](https://github.com/bytedance/sonic/pull/959)
-- [PR #998](https://github.com/bytedance/sonic/pull/998)
-- [PR #645 (aarch64)](https://github.com/bytedance/sonic/pull/645)
-- [Issue #405](https://github.com/bytedance/sonic/issues/405)
-- [Issue #78](https://github.com/bytedance/sonic/issues/78)
-- [Issue #538](https://github.com/bytedance/sonic/issues/538)
-- [Issue #970](https://github.com/bytedance/sonic/issues/970)
-- [Issue #786](https://github.com/bytedance/sonic/issues/786)
-- [Commit 1e6d4fd](https://github.com/bytedance/sonic/commit/1e6d4fda9a6124f916c2f8a6ad90c4cf56365555)
-- [Commit 1acb09d](https://github.com/bytedance/sonic/commit/1acb09dcc7b0a01e1e88cca8740f3474be733278)
-- [Commit f001568](https://github.com/bytedance/sonic/commit/f0015681aac09881fd4a718c44a0844e5d5f06fc)
+- [sonic CI workflows](https://github.com/bytedance/sonic/tree/main/.github/workflows)
+- [tools/asm2arm/arm.py](https://github.com/bytedance/sonic/blob/main/tools/asm2arm/arm.py)
+- [sonic go.mod](https://github.com/bytedance/sonic/blob/main/go.mod)
+- [PR #959: ci: add RISC-V QEMU compile and smoke tests](https://github.com/bytedance/sonic/pull/959)
+- [PR #958: fix(rt): support riscv64 fallback build](https://github.com/bytedance/sonic/pull/958)
+- [PR #998: fix(ast): avoid GC-visible end pointers in fallback scanners](https://github.com/bytedance/sonic/pull/998)
+- [Issue #538: loong64 CPU compile error](https://github.com/bytedance/sonic/issues/538)
 - [sonic releases](https://github.com/bytedance/sonic/releases)
+- [Go module proxy version list for sonic](https://proxy.golang.org/github.com/bytedance/sonic/@v/list)
+- [CloudWeGo community membership](https://github.com/cloudwego/community/blob/main/COMMUNITY_MEMBERSHIP.md)
+- [klauspost/cpuid issue 158: Support RISC-V](https://github.com/klauspost/cpuid/issues/158)
 - [RISE members](https://riseproject.dev/members/)
-- [RISE RISC-V Runners announcement](https://riseproject.dev/2026/03/24/announcing-the-rise-risc-v-runners-free-native-risc-v-ci-on-github/)
-- [riseproject-dev/riscv-runner](https://github.com/riseproject-dev/riscv-runner)
-- [sonic-cpp PR #141](https://github.com/bytedance/sonic-cpp/pull/141)
-- [OpenBenchmarking sonicjson](https://openbenchmarking.org/test/pts/sonicjson-1.0.0)
+- [RISE: Advancing Go on RISC-V](https://riseproject.dev/2025/04/04/advancing-go-on-risc-v-progress-through-the-rise-project/)
+- [riseproject-dev/sw-ecosystem PR #10 (unverified secondary source)](https://github.com/riseproject-dev/sw-ecosystem/pull/10)
