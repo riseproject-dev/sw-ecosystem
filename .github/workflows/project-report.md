@@ -26,12 +26,20 @@ github-app:
 
 engine:
   id: pi
-  model: anthropic/claude-sonnet-5-5
+  model: google/gemini-4-neon
+  # Pi's Google transport sends /models/... paths, while the upstream Gemini API
+  # expects requests under /v1beta/models/. AWF extracts this path for its API proxy.
+  env:
+    GEMINI_API_BASE_URL: https://generativelanguage.googleapis.com/v1beta
+  # AWF model discovery does not currently report reasoning metadata for this model.
+  # Mark it as reasoning-capable so Pi sends thinkingBudget: 0 when thinking is off,
+  # rather than letting provider-default reasoning consume the entire output budget.
+  config: |
+    {"settings":{"defaultThinkingLevel":"off"},"model":{"reasoning":true}}
   # pi-subagents runs prompts/project-report/project-report-workflow.js as a scripted
-  # workflow; pi-web-access gives its steps web search and page fetching.
+  # workflow. pi-web-access runs outside the agent sandbox through the MCP gateway.
   extensions:
     - npm:pi-subagents@0.89.0
-    - npm:pi-web-access@0.48.0
 
 timeout-minutes: 180
 
@@ -40,16 +48,32 @@ concurrency:
   cancel-in-progress: false
   job-discriminator: ${{ github.run_id }}
 
-# Run the agent without the network firewall: the research reads arbitrary
-# forges, trackers, mailing lists and package registries, so no fixed
-# allowlist fits. Disabling the sandbox requires non-strict mode.
+# The MCP gateway performs web research outside the agent sandbox. Keep direct
+# network access from the agent restricted to the standard infrastructure set.
 strict: false
 
-features:
-  dangerously-disable-sandbox-agent: true
+network:
+  allowed:
+    - defaults
+    - python
+    - go
+    - rust
+    - node
+    - java
+    - containers
+    - linux-distros
+    - github
+    - python
+    - go
+    - rust
+    - node
+    - java
+    - containers
+    - linux-distros
+    - github
 
 sandbox:
-  agent: false
+  agent: awf
 
 tools:
   github:
@@ -57,11 +81,15 @@ tools:
     # The research reads issues and pull requests written by anyone in other
     # projects' repositories, so do not filter them by author trust.
     min-integrity: none
-  web-fetch:
   edit:
   bash: [":*"]
 
 mcp-servers:
+  pi-web-access:
+    command: npx
+    args: ["-y", "pi-web-access@0.48.0"]
+    allowed: ["web_search", "fetch_content", "get_search_content", "source_check"]
+    required: true
   project-graph:
     container: "ghcr.io/riseproject-dev/sw-ecosystem/project-graph-mcp:latest"
     allowed: ["project_graph_query"]
