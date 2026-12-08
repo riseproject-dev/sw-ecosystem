@@ -20,12 +20,23 @@ const proj = Array.isArray(args) ? args[0] : args
 // helpers map one onto the other. They must stay plain functions that return the `runs.run`
 // promise: the runtime rejects nested async helpers.
 const STEP_AGENT = proj.agent || 'report-researcher'
+const STEP_BOUNDS = `
+
+Execution bounds:
+- When a search returns more than 20 candidates, rank them and inspect only the 20 most relevant.
+- Synthesize before exhausting the tool budget. Do not open every marginal search result.
+- Return no more than 12,000 characters. Preserve direct URLs and the strongest evidence.`
 let stepCount = 0
 function agent(prompt, opts) {
   const o = opts || {}
   stepCount += 1
   const key = 'step-' + (stepCount < 10 ? '0' : '') + stepCount
-  const child = { agent: STEP_AGENT, task: prompt, label: o.label || key }
+  const child = {
+    agent: STEP_AGENT,
+    task: prompt + (o.bounded === false ? '' : STEP_BOUNDS),
+    label: o.label || key,
+    toolBudget: { soft: 48, hard: 64, block: '*' },
+  }
   if (o.schema) child.outputSchema = o.schema
   if (o.output) child.output = o.output
   return runs.run(key, child).then(function (r) {
@@ -529,7 +540,7 @@ if (existingReportPath) {
   log(`Reading existing report for ${proj.name} from ${existingReportPath} ...`)
   existingReport = await agent(`Read the file at ${existingReportPath} using the Read tool and return its COMPLETE, VERBATIM content as your final text output. Do not summarize, truncate, paraphrase, or modify it in any way -- your entire response must be the file's exact content.
 
-Do NOT use the Edit, Write, or NotebookEdit tools, or any Bash command that modifies a file, on ${existingReportPath} or any other file. This is a read-only task: read the file and return its text. The report will be regenerated and written back to this same path later by the calling process, not by you -- editing it now would be immediately overwritten and would only corrupt intermediate state.`, {label: `${proj.name}:read-existing`, phase: 'Synthesize'})
+Do NOT use the Edit, Write, or NotebookEdit tools, or any Bash command that modifies a file, on ${existingReportPath} or any other file. This is a read-only task: read the file and return its text. The report will be regenerated and written back to this same path later by the calling process, not by you -- editing it now would be immediately overwritten and would only corrupt intermediate state.`, {label: `${proj.name}:read-existing`, phase: 'Synthesize', bounded: false})
 }
 const existingReportBlock = existingReport
   ? '\n\n══════ EXISTING REPORT (prior content -- much of this is still accurate; cross-check each claim against the live findings above: keep what still holds, correct or update what the live findings contradict or supersede, drop what is now stale) ══════\n\n' + existingReport
@@ -594,14 +605,14 @@ Pending work that could change the grade: ${grade.pending_work || 'none identifi
 
 log(`Synthesizing report for ${proj.name} (${fullContext.length} chars of findings) ...`)
 
-const report = await agent(`You are a highly technical, principal software engineer writing a fact-based assessment for engineering leadership at a chip company evaluating RISC-V investment. Write with precision. No hedging, no marketing language, no filler.
+const synthesisPrompt = `You are a highly technical, principal software engineer writing a fact-based assessment for engineering leadership at a chip company evaluating RISC-V investment. Write with precision. No hedging, no marketing language, no filler.
 
 CRITICAL RULES:
 1. Base EVERY factual claim on the research findings below (the LIVE RESEARCH FINDINGS, and, if present, the EXISTING REPORT). If findings do not contain data for something, write: "Data not available: [describe what was searched]."
 2. Do NOT use training knowledge to fill gaps. Do NOT invent PR numbers, dates, or benchmark figures.
 3. Where findings are contradictory, cite both and note the discrepancy.
 4. Mark any claim from only one source as [NEEDS VERIFICATION].
-5. Your final text output IS the report. Do NOT call any tools, including the Skill tool -- everything you need, including the readiness grade, is already given to you below. Just write the complete report text, all 15 sections, and stop.
+5. Your final text output is only the requested report slice. Do NOT call any tools, including the Skill tool -- everything you need, including the readiness grade, is already given to you below.
 6. Section 10 (Ecosystem Status) -- include only if the project has a significant ecosystem of packages, plugins, or extensions that must also be enabled on riscv64 (e.g., Python packages, npm packages, Kubernetes operators, Maven JARs). Skip it for system libraries, runtimes, and standalone tools that have no dependent package ecosystem.
 7. Section 13 (Readiness Assessment) -- the READINESS GRADE below was already computed by the /project-color-coding skill; do not invoke it or any other skill yourself. Write its color/release_provider/optimization_level values into the YAML frontmatter color: field, the **Readiness:** header field, and (for optimization-purpose projects only) the **Optimization level:** header field. Then write Section 13 using its justification and pending-work notes.
 8. Section 9 (Dependencies) -- its table MUST include every dependency listed below under "Direct dependencies", using that EXACT name (do not rename or omit one), plus any additional indirect/recursed dependencies found via research. Do NOT write a "dependencies:" key into the YAML frontmatter yourself, even if the EXISTING REPORT block below has one -- it is spliced in automatically after you finish, from the exact list given below, not from anything you write. Writing your own would create a duplicate key. Section 9's prose table is the only place this list appears in your own output.
@@ -619,12 +630,12 @@ LIVE RESEARCH FINDINGS (${fullContext.length} chars -- use these, plus the EXIST
 ${fullContext.substring(0, 90000)}
 ${existingReportBlock}
 
-Write the COMPLETE report. Formatting rules:
+Write only the OUTPUT SLICE requested after this template. Formatting rules:
 - Latin-1 characters only, no em-dashes (use hyphen or comma)
 - Every URL as a Markdown link [text](url), never bare URLs
 - Use the simplest Markdown formatting
 - Omit Section 10 entirely if the project has no significant package ecosystem
-- Do NOT write a YAML frontmatter block (no "---" fences, no title:/color:/dependencies: lines) and do NOT write any "---" horizontal-rule separator before Section 1 either. The calling process builds and prepends all of that deterministically from data already computed. Your output starts directly at the "# ${proj.name}" heading below and ends after Section 15 -- nothing before it, nothing after it.
+- Do NOT write a YAML frontmatter block (no "---" fences, no title:/color:/dependencies: lines) or horizontal-rule separators. The calling process builds the frontmatter and joins the slices deterministically.
 
 # ${proj.name}
 
@@ -717,10 +728,44 @@ Before sizing: check what RISE has already done or funded. Do not size work alre
 
 ## 15. References
 
-Complete list of every source cited. Format: [descriptive text](URL).`, {label: `${proj.name}:synthesize`, phase: 'Synthesize', output: proj.reportBodyPath || undefined})
+Complete list of every source cited. Format: [descriptive text](URL).`
 
-if (!report) {
-  return [{ name: proj.name, status: 'FAILED', reason: 'The synthesize step returned no report.' }]
+const synthesisPart1Path = '/tmp/gh-aw/agent/synthesis-01-05.md'
+const synthesisPart2Path = '/tmp/gh-aw/agent/synthesis-06-10.md'
+const synthesisPart3Path = '/tmp/gh-aw/agent/synthesis-11-15.md'
+const assembledReportPath = proj.reportBodyPath || '/tmp/gh-aw/agent/report-body.md'
+
+const synthesisPart1 = await agent(synthesisPrompt + `
+
+OUTPUT SLICE: Write only the report heading, metadata header, and Sections 1 through 5. Start with "# ${proj.name}" and end after Section 5.`, {label: `${proj.name}:synthesize-01-05`, phase: 'Synthesize', output: synthesisPart1Path})
+const synthesisPart2 = await agent(synthesisPrompt + `
+
+OUTPUT SLICE: Write only Sections 6 through 10. Start with "## 6." and end after Section 10, or after Section 9 when Section 10 does not apply. Do not repeat the report heading or metadata header.`, {label: `${proj.name}:synthesize-06-10`, phase: 'Synthesize', output: synthesisPart2Path})
+const synthesisPart3 = await agent(synthesisPrompt + `
+
+OUTPUT SLICE: Write only Sections 11 through 15. Start with "## 11." and end after Section 15. Do not repeat the report heading or metadata header.`, {label: `${proj.name}:synthesize-11-15`, phase: 'Synthesize', output: synthesisPart3Path})
+
+if (!synthesisPart1 || !synthesisPart2 || !synthesisPart3) {
+  return [{ name: proj.name, status: 'FAILED', reason: 'One or more synthesize slices returned no report text.' }]
+}
+
+const REPORT_ASSEMBLY_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    reportChars: { type: 'integer', minimum: 1 },
+  },
+  required: ['reportChars'],
+}
+const assembly = await agent(`Use the Bash tool exactly once to concatenate the three report slices and count the result:
+
+{ cat '${synthesisPart1Path}'; printf '\\n\\n'; cat '${synthesisPart2Path}'; printf '\\n\\n'; cat '${synthesisPart3Path}'; } > '${assembledReportPath}' && wc -c < '${assembledReportPath}'
+
+Do not print or rewrite the report content. Return reportChars as the integer printed by wc.`, {schema: REPORT_ASSEMBLY_SCHEMA, label: `${proj.name}:assemble-report`, phase: 'Synthesize', bounded: false})
+
+const report = [synthesisPart1, synthesisPart2, synthesisPart3].join('\n\n')
+if (!assembly || !report) {
+  return [{ name: proj.name, status: 'FAILED', reason: 'The synthesize slices could not be assembled.' }]
 }
 
 // Splice the resolved, registry-canonical dependencies (extracted at the start of this phase)

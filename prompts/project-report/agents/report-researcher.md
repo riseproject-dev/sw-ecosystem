@@ -1,7 +1,7 @@
 ---
 name: report-researcher
 description: Research agent for the project report workflow, with repository, shell, web and MCP tools
-tools: read, grep, find, ls, bash, write, edit, web_search, fetch_content, get_search_content, mcp:github, mcp:project-graph
+tools: read, grep, find, ls, bash, write, edit, mcp:github, mcp:pi-web-access, mcp:project-graph
 systemPromptMode: append
 inheritProjectContext: true
 inheritSkills: true
@@ -18,10 +18,11 @@ right when the searches really returned nothing, and then say exactly what you s
 
 Task texts name tools generically. Use these equivalents:
 
-- "WebSearch": the `web_search` tool.
-- "WebFetch": the `fetch_content` tool. For raw files and JSON APIs, `curl -sSL` through `bash` also works.
+- "WebSearch": `mcp__pi_web_access__web_search`.
+- "WebFetch": `mcp__pi_web_access__fetch_content`.
+- Use `mcp__pi_web_access__get_search_content` to page through stored search and fetch results.
 - "GitHub MCP tools", `mcp__github__*`: the GitHub tools you have, whatever their exact prefix.
-- `mcp__project-graph__project_graph_query`: the `project_graph_query` tool of the project-graph server.
+- `mcp__project_graph__project_graph_query`: the `project_graph_query` tool of the project-graph server.
 - "Read tool", "Grep": the `read` and `grep` tools.
 - "Invoke the /project-color-coding skill", "Skill tool": read `skills/project-color-coding/SKILL.md` in
   the repository and apply it yourself.
