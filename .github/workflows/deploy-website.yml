@@ -1,81 +1,204 @@
+# SPDX-FileCopyrightText: 2026 The RISE Project
 # SPDX-License-Identifier: MIT
 name: Build and Deploy Website to GitHub Pages
 
+# pull_request_target runs with the trusted base branch checked out. Pull-request
+# heads are fetched only as data. Preview builds copy approved content files into
+# a trusted base-branch source tree, so they never execute workflow, dependency,
+# plugin, layout, include, or script changes from a pull request.
 on:
   push:
     branches: [main]
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, closed]
     branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: pages-${{ github.ref }}
+  group: github-pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  pull-requests: read
+
+env:
+  PREVIEW_ROOT: .previews
 
 jobs:
-  preview:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1.321.0
-        if: github.event.action != 'closed'
-        with:
-          ruby-version: "3.4"
-          bundler-cache: true
-
-      - name: Compute preview baseurl
-        if: github.event.action != 'closed'
-        id: preview_baseurl
-        run: |
-          base=$(ruby -ryaml -e "puts YAML.load_file('_config.yml')['baseurl']")
-          echo "value=${base}/pr-preview/pr-${{ github.event.number }}" >> "$GITHUB_OUTPUT"
-
-      - name: Test
-        if: github.event.action != 'closed'
-        run: bundle exec rake test
-
-      # A preview is served one path segment deeper (.../pr-preview/pr-<N>/) than the
-      # production site, so it needs its own baseurl or every internal link/asset
-      # would point at production.
-      - name: Build site
-        if: github.event.action != 'closed'
-        run: bundle exec jekyll build --destination _site --baseurl "${{ steps.preview_baseurl.outputs.value }}"
-        env:
-          JEKYLL_ENV: production
-
-      # Auto-detects deploy vs. removal from the pull_request event action, so this
-      # same step both publishes updates and tears down the preview when the PR is
-      # closed.
-      - name: Deploy or remove PR preview
-        uses: rossjrw/pr-preview-action@ffa7509e91a3ec8dfc2e5536c4d5c1acdf7a6de9 # v1.8.1
-        with:
-          source-dir: ./_site
-
   deploy:
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    name: Build and deploy the website
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'pull_request_target' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    timeout-minutes: 30
+    outputs:
+      page-url: ${{ steps.deployment.outputs.page_url }}
+      previews: ${{ steps.previews.outputs.previews }}
     steps:
+      # github.sha is the main-branch commit for every trigger, including
+      # pull_request_target. Pull-request heads are never checked out.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
       - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1.321.0
         with:
           ruby-version: "3.4"
           bundler-cache: true
-      - name: Test
+
+      - name: Test trusted website code
         run: bundle exec rake test
-      - name: Build site
+
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+
+      - name: Build main site
         run: bundle exec jekyll build --destination _site
         env:
           JEKYLL_ENV: production
-      - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@1ef5a1b1df4c63fe21a2242edbee6cac921ece01 # v4.1.0
+
+      - name: Fetch approved content from open same-repository pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$PREVIEW_ROOT"
+          : > "$PREVIEW_ROOT/heads.txt"
+
+          numbers="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq ".[] | select(.head.repo.full_name == \"$GITHUB_REPOSITORY\") | .number")"
+          for number in $numbers; do
+            if ! [[ "$number" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::warning::Skipping an unexpected pull request number"
+              continue
+            fi
+
+            ref="refs/previews/$number"
+            if ! git fetch --quiet --no-tags origin "+refs/pull/$number/head:$ref"; then
+              echo "::warning::Could not fetch pull request #$number; skipping its preview"
+              continue
+            fi
+
+            source="$PREVIEW_ROOT/$number/source"
+            mkdir -p "$source"
+            git archive --format=tar "$GITHUB_SHA" | tar -x -C "$source" --no-same-owner
+            merge_base="$(git merge-base "$GITHUB_SHA" "$ref")"
+
+            # Only authored site content is imported from the pull request. All
+            # executable and rendering code remains the trusted main version.
+            git diff --name-only --diff-filter=D "$merge_base" "$ref" -- \
+              index.md projects.yml project-reports roadmap |
+            while IFS= read -r path; do
+              case "$path" in
+                index.md|projects.yml|project-reports/*.md|roadmap/*/index.md)
+                  rm -f "$source/$path"
+                  ;;
+              esac
+            done
+
+            git diff --name-only --diff-filter=ACMR "$merge_base" "$ref" -- \
+              index.md projects.yml project-reports roadmap |
+            while IFS= read -r path; do
+              case "$path" in
+                index.md|projects.yml|project-reports/*.md|roadmap/*/index.md) ;;
+                *) continue ;;
+              esac
+              mode="$(git ls-tree "$ref" -- "$path" | awk 'NR == 1 {print $1}')"
+              if [ "$mode" != 100644 ]; then
+                echo "::warning::Skipping non-regular preview content: $path"
+                continue
+              fi
+              mkdir -p "$source/$(dirname "$path")"
+              git show "$ref:$path" > "$source/$path"
+            done
+
+            printf '%s %s\n' "$number" "$(git rev-parse "$ref")" >> "$PREVIEW_ROOT/heads.txt"
+          done
+          echo "Pull requests with previews: $(cut -d' ' -f1 "$PREVIEW_ROOT/heads.txt" | xargs)"
+
+      - name: Build previews into the combined site
+        id: previews
+        run: |
+          set -euo pipefail
+          built='{}'
+          while read -r number head; do
+            source="$PREVIEW_ROOT/$number/source"
+            destination="$GITHUB_WORKSPACE/_site/pr/$number"
+            if bundle exec jekyll build \
+                --source "$source" \
+                --destination "$destination" \
+                --baseurl "/sw-ecosystem/pr/$number"; then
+              built="$(jq -c --arg n "$number" --arg h "$head" '. + {($n): $h}' <<<"$built")"
+            else
+              echo "::warning::Preview build for pull request #$number failed"
+              rm -rf "$destination"
+            fi
+          done < "$PREVIEW_ROOT/heads.txt"
+          echo "previews=$built" >> "$GITHUB_OUTPUT"
+        env:
+          JEKYLL_ENV: production
+
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./_site
-          keep_files: true
+          path: ./_site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+
+  preview-comment:
+    name: Link the pull-request preview
+    needs: deploy
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Post or update the preview comment
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page-url }}
+          PREVIEWS: ${{ needs.deploy.outputs.previews }}
+        with:
+          script: |
+            const marker = '<!-- sw-ecosystem-preview -->';
+            const number = context.payload.pull_request.number;
+            const base = (process.env.PAGE_URL || 'https://riseproject-dev.github.io/sw-ecosystem/').replace(/\/?$/, '/');
+            const url = `${base}pr/${number}/`;
+            const previews = JSON.parse(process.env.PREVIEWS || '{}');
+            const head = previews[String(number)];
+            let body;
+            if (context.payload.action === 'closed') {
+              body = `${marker}\nThe website preview for this pull request was removed when it was closed.`;
+            } else if (head) {
+              body = `${marker}\nWebsite preview: ${url}\n\nBuilt from \`${head}\`. It is rebuilt whenever this pull request or \`main\` changes, and removed when the pull request is closed.`;
+            } else {
+              body = `${marker}\nNo website preview is available for the current head. See the website workflow run for details.`;
+            }
+            const { owner, repo } = context.repo;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: number, per_page: 100,
+            });
+            const existing = comments.find(
+              (comment) => comment.user?.type === 'Bot' && comment.body?.includes(marker),
+            );
+            if (existing) {
+              if (existing.body !== body) {
+                await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+              }
+            } else if (context.payload.action !== 'closed') {
+              await github.rest.issues.createComment({ owner, repo, issue_number: number, body });
+            }
