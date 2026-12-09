@@ -110,16 +110,18 @@ module Jekyll
       reports_by_slug = report_pages.each_with_object({}) do |page, result|
         result[File.basename(page.relative_path, ".md")] = page
       end
-      stack_pages = site.pages.select do |page|
-        page.relative_path.start_with?("stack-reports/") &&
+      roadmap_pages = site.pages.select do |page|
+        page.relative_path.start_with?("roadmap/") &&
           page.relative_path.end_with?(".md") &&
           File.basename(page.relative_path) != "index.md"
       end
 
-      stack_pages.each do |page|
+      roadmap_pages.each do |page|
         slug = File.basename(page.relative_path, ".md")
         roots = validate_roots(page, reports_by_slug)
-        page.content = "{% include dependency-graph.html slug=\"#{slug}\" %}\n"
+        # Keep authored Markdown and append the generated graph. Replacing `page.content`
+        # would discard a stack report's explanatory text before Jekyll renders it.
+        page.content = "#{page.content.rstrip}\n\n{% include dependency-graph.html slug=\"#{slug}\" %}\n"
 
         stack = aggregate_stack_graph(graph, roots)
         stack["roots"] = roots

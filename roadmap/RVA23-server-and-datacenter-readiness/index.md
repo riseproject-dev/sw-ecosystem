@@ -1,0 +1,49 @@
+---
+title: RVA23 Server and Datacenter Readiness
+parent: Roadmap
+nav_order: 3
+---
+
+# RVA23 Server and Datacenter Readiness
+
+Turn representative RVA23 hardware into integrated, deployable server platforms. Readiness covers the complete operational model from firmware and boot through virtualization, cloud deployment, observability, manageability, and fleet operation, not merely the ability to start Linux.
+
+## Server Platform Software
+
+Server platform software makes RVA23 hardware usable by operating systems, hypervisors, and fleet tooling without vendor-specific integration. The required baseline spans Linux, OpenSBI, U-Boot, EDK II, coreboot, ACPI, interrupts and I/O, KVM, IOMMU, secure and measured boot, firmware update and recovery, management interfaces, and applicable RISC-V International and Open Compute Project requirements.
+
+The detailed roadmap identifies launch-critical gaps across this stack. KASLR can operate with no entropy on a standard U-Boot and device-tree boot path, secure-boot enablement is sparse in U-Boot and coreboot configurations, and matrix-extension state lacks the kernel ABI needed by glibc and debuggers. Confidential-computing support also depends on architectural work: OP-TEE needs an appropriate RISC-V Secure Monitor layer, while CoVE cannot advance until its specifications provide implementable interfaces. OCP alignment currently lacks an end-to-end baseline covering firmware, OpenBMC, Redfish, and platform management.
+
+The 2027 objective is to assemble at least one repeatable reference stack on representative RVA23 hardware and exercise it through provisioning, secure boot, virtualization, management, update, recovery, and representative workloads. QEMU and simulation should support bring-up and deterministic testing, but hardware validation is required for deployment-readiness evidence.
+
+**Priority projects:** [Linux]({{ '/project-reports/linux-kernel.html' | relative_url }}), [OpenSBI]({{ '/project-reports/opensbi.html' | relative_url }}), [U-Boot]({{ '/project-reports/u-boot.html' | relative_url }}), [EDK II]({{ '/project-reports/edk2.html' | relative_url }}), [coreboot]({{ '/project-reports/coreboot.html' | relative_url }}), [ACPICA]({{ '/project-reports/acpica.html' | relative_url }}), [KVM]({{ '/project-reports/linux-kvm.html' | relative_url }}), [QEMU]({{ '/project-reports/qemu.html' | relative_url }}), [libvirt]({{ '/project-reports/libvirt.html' | relative_url }}), [librpmi]({{ '/project-reports/librpmi.html' | relative_url }}), [OpenBMC]({{ '/project-reports/openbmc.html' | relative_url }}), [Redfish]({{ '/project-reports/redfish.html' | relative_url }}), secure and measured boot, firmware update, TEE and CoVE software, RISC-V Server Platform implementations, and relevant OCP software.
+
+## Datacenter Infrastructure Libraries
+
+RPC, serialization, compression, parsing, and memory-allocation libraries are shared dependencies for cloud services, AI, databases, and analytics. Problems here surface as failures in higher layers, such as Ray RPC issues or missing compression support in data formats, and performance costs are multiplied across every service that uses the affected library.
+
+The detailed roadmap identifies gRPC and protobuf as the highest-leverage immediate targets because their build, CI, wheel, and atomic-linkage problems block Ray, TensorFlow, and Hadoop. The per-CPU cache in tcmalloc is disabled on `riscv64`, producing a substantial performance cliff. Several compression and parsing projects already have reviewed RISC-V changes awaiting maintainer attention, while most projects lack native RISC-V CI and rely primarily on QEMU.
+
+The 2027 objective is to fix high-impact correctness and integration gaps, establish native CI in selected projects, and validate the libraries through representative services. Existing technically sound work should be reviewed, tested, and upstreamed before duplicate implementations are started.
+
+**Priority projects:** [gRPC]({{ '/project-reports/grpc.html' | relative_url }}), [protobuf]({{ '/project-reports/protocol-buffers.html' | relative_url }}), [FlatBuffers]({{ '/project-reports/flatbuffers.html' | relative_url }}), [zlib]({{ '/project-reports/zlib.html' | relative_url }}), [zlib-ng]({{ '/project-reports/zlib-ng.html' | relative_url }}), [Zstandard]({{ '/project-reports/zstd.html' | relative_url }}), [Snappy]({{ '/project-reports/snappy.html' | relative_url }}), [Brotli]({{ '/project-reports/brotli.html' | relative_url }}), [lz4]({{ '/project-reports/lz4.html' | relative_url }}), [xz]({{ '/project-reports/xz.html' | relative_url }}), [tcmalloc]({{ '/project-reports/tcmalloc.html' | relative_url }}), [jemalloc]({{ '/project-reports/jemalloc.html' | relative_url }}), [mimalloc]({{ '/project-reports/mimalloc.html' | relative_url }}), [simdjson]({{ '/project-reports/simdjson.html' | relative_url }}), [simdutf]({{ '/project-reports/simdutf.html' | relative_url }}), and [abseil-cpp]({{ '/project-reports/abseil-cpp.html' | relative_url }}).
+
+## Cloud Infrastructure and Deployment
+
+Cloud infrastructure connects a booted server to deployable virtual machines, containers, orchestration, images, checkpoint and restore, and cloud control planes. It includes Kubernetes and its runtime dependencies, container build and execution tools, virtualization systems, OpenStack, and the base images through which many applications are delivered.
+
+The detailed roadmap shows a mixture of technical and ownership gaps. A passing `riscv64` CI change for containerd needs maintainer engagement, etcd lacks official RISC-V release binaries and uses Prow rather than GitHub Actions, and CRIU restores vector-register state as zero, risking silent process corruption. Xen lacks an active RISC-V maintainer, OpenStack work must pass project-specific planning processes, and libvirt lacks the CPU-model support needed for native RISC-V KVM compute hosts. Coverage across roughly 180 Docker Official Images has not yet been mapped.
+
+The 2027 objective is a reproducible path from firmware through VMs, containers, and Kubernetes workloads on RVA23 hardware. Work should validate architecture-state handling, enable OpenStack and libvirt, audit image coverage, and establish maintained container and base-image channels for selected workloads. A maintained k3s or k0s stack may demonstrate Kubernetes capability when deviations and limitations are documented.
+
+**Priority projects:** [Kubernetes]({{ '/project-reports/kubernetes.html' | relative_url }}), [containerd]({{ '/project-reports/containerd.html' | relative_url }}), [etcd]({{ '/project-reports/etcd.html' | relative_url }}), [CRIU]({{ '/project-reports/criu.html' | relative_url }}), [Docker]({{ '/project-reports/docker.html' | relative_url }}) and [Docker Official Images]({{ '/project-reports/docker-official-images.html' | relative_url }}), [runc]({{ '/project-reports/runc.html' | relative_url }}), [crun]({{ '/project-reports/crun.html' | relative_url }}), [Podman]({{ '/project-reports/podman.html' | relative_url }}), [BuildKit]({{ '/project-reports/buildkit.html' | relative_url }}), [OpenStack]({{ '/project-reports/openstack.html' | relative_url }}), [libvirt]({{ '/project-reports/libvirt.html' | relative_url }}), [KVM]({{ '/project-reports/linux-kvm.html' | relative_url }}), [QEMU]({{ '/project-reports/qemu.html' | relative_url }}), [Xen]({{ '/project-reports/xen.html' | relative_url }}), [gVisor]({{ '/project-reports/gvisor.html' | relative_url }}), [Kata Containers]({{ '/project-reports/kata-containers.html' | relative_url }}), and [Firecracker]({{ '/project-reports/firecracker.html' | relative_url }}).
+
+## Observability, RAS, and Fleet Operations
+
+Production systems require metrics, logs, traces, profiles, hardware-error reporting, and management interfaces that make failures diagnosable and recovery procedures actionable. This category connects application telemetry with PMU support, kernel tracing, RAS paths, BMC telemetry, Redfish, and OCP-aligned fleet management.
+
+The detailed roadmap identifies uneven release support across the Grafana stack and a pending policy decision from Grafana Labs about official `riscv64` support. Prometheus does not cross-compile RISC-V artifacts on pull requests. At the platform layer, libpfm4 has no RISC-V support, blocking hardware-counter profiling, and competing kernel RAS patch series assign conflicting ACPI values and must be reconciled before upstream integration.
+
+The 2027 objective is to define an observability and RAS baseline for representative RVA23 systems, add the required PMU and libpfm4 support, integrate telemetry into selected workloads, reconcile kernel RAS implementations, and validate hardware-error reporting from the kernel through management and monitoring interfaces.
+
+**Priority projects:** [Grafana]({{ '/project-reports/grafana.html' | relative_url }}), [Alloy]({{ '/project-reports/grafana-alloy.html' | relative_url }}), [Loki]({{ '/project-reports/grafana-loki.html' | relative_url }}), [Mimir]({{ '/project-reports/grafana-mimir.html' | relative_url }}), [Tempo]({{ '/project-reports/grafana-tempo.html' | relative_url }}), [Pyroscope]({{ '/project-reports/grafana-pyroscope.html' | relative_url }}), [Prometheus]({{ '/project-reports/prometheus.html' | relative_url }}), [OpenTelemetry]({{ '/project-reports/opentelemetry.html' | relative_url }}), [Linux perf]({{ '/project-reports/linux-perf.html' | relative_url }}), [libpfm4]({{ '/project-reports/libpfm4.html' | relative_url }}), [libunwind]({{ '/project-reports/libunwind.html' | relative_url }}), [Perfetto]({{ '/project-reports/perfetto.html' | relative_url }}), [Linux RAS]({{ '/project-reports/linux-ras.html' | relative_url }})/EDAC/ACPI APEI-GHES, [OpenBMC]({{ '/project-reports/openbmc.html' | relative_url }}) telemetry, [Redfish]({{ '/project-reports/redfish.html' | relative_url }}), and OCP-aligned fault management.

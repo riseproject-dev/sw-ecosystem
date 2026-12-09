@@ -20,6 +20,7 @@ class DependencyGraphGeneratorTest
     test_cycles_terminate
     test_duplicate_edges_are_preserved
     test_root_validation
+    test_stack_content_is_preserved_before_graph_include
     test_index_is_not_a_stack_report
     raise @failures.join("\n") unless @failures.empty?
   end
@@ -138,9 +139,24 @@ class DependencyGraphGeneratorTest
     assert_equal(["known"], @generator.send(:validate_roots, Page.new("stack-reports/x/x.md", { "roots" => ["known"] }, ""), reports), "valid roots")
   end
 
+  def test_stack_content_is_preserved_before_graph_include
+    original = "### Stack overview\n\nAuthored text.\n"
+    page = Page.new("roadmap/example.md", { "roots" => ["known"] }, original)
+    site = Struct.new(:pages, :static_files, :source).new(
+      [Page.new("project-reports/known.md", {}, ""), page], [], Dir.pwd
+    )
+    @generator.send(:generate_stack_graphs, site, site.pages.take(1), graph(["known"], []))
+
+    assert_equal(
+      "### Stack overview\n\nAuthored text.\n\n{% include dependency-graph.html slug=\"example\" %}\n",
+      page.content,
+      "stack content followed by graph include"
+    )
+  end
+
   def test_index_is_not_a_stack_report
-    path = "stack-reports/index.md"
-    selected = path.start_with?("stack-reports/") && path.end_with?(".md") && File.basename(path) != "index.md"
+    path = "roadmap/index.md"
+    selected = path.start_with?("roadmap/") && path.end_with?(".md") && File.basename(path) != "index.md"
     assert_equal(false, selected, "stack index exclusion")
   end
 end
