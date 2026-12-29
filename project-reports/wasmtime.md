@@ -292,11 +292,11 @@ Sources: [ring GitHub issues #1419](https://github.com/briansmith/ring), [OpenSS
 | [#5882](https://github.com/bytecodealliance/wasmtime/issues/5882) | Bus error with unaligned atomics on RISC-V backend | Open | **Correctness** | Unaligned `atomic_rmw` crashes with a hard bus error instead of a controlled trap; parallel to AArch64 #5483 |
 | [#11050](https://github.com/bytecodealliance/wasmtime/issues/11050) | run/compile commands on riscv64 backend fail (vector return-value ABI) | Open | Functional | `i32x4`-returning functions fail with "too many return values to fit in registers"; works fine on x86_64 |
 | [#13959](https://github.com/bytecodealliance/wasmtime/issues/13959) | Cranelift crash in riscv64 isle (gen_store/i8x16 unreachable panic) | Open | Correctness (compiler crash) | Reduced from real-world libsodium `kx` module; affects Wasmtime 46.0.1/47.0.2; filed July 2026, most recent open bug found |
-| [#13078](https://github.com/bytecodealliance/wasmtime/issues/13078) | vxrm/vxsat registers not preserved or handled | Open | Correctness (latent) | Vector fixed-point rounding/saturation registers aren't saved/restored across calls; currently masked only because QEMU doesn't exercise the conflict |
+| [#13078](https://github.com/bytecodealliance/wasmtime/issues/13078) | vxrm/vxsat registers not preserved or handled | Closed (#15699) | Correctness (latent) | Vector fixed-point rounding/saturation registers aren't saved/restored across calls; currently masked only because QEMU doesn't exercise the conflict |
 | [#12195](https://github.com/bytecodealliance/wasmtime/issues/12195) | ISLE panic "no rule matched for term gen_bitcast" | Open | Correctness (compiler crash) | Panic compiling `br_table` on riscv64; workaround exists |
 | [#11183](https://github.com/bytecodealliance/wasmtime/issues/11183) | Unexpected panic on riscv64: Option::unwrap() on None | Open | Correctness (compiler crash) | Multi-return (f32,f32) combined with spectre-guard + frame-pointer/sret flags |
 | [#10281](https://github.com/bytecodealliance/wasmtime/issues/10281) | RISCV frame pointer position differs from LLVM | Open | Interop | Breaks stack unwinding/backtraces/perf profiling when Cranelift- and LLVM-compiled code interoperate; fix proposed, unimplemented |
-| [#9186](https://github.com/bytecodealliance/wasmtime/issues/9186) | Support `*_overflow` instructions on s390x and riscv64 | Open | Performance | Missing instruction lowerings force slower fallback sequences |
+| [#9186](https://github.com/bytecodealliance/wasmtime/issues/9186) | Support `*_overflow` instructions on s390x and riscv64 | Open (`#15677` fixed by `#15703`/`#15715`; `*_overflow_[cb]in` pending) | Performance | Missing instruction lowerings force slower fallback sequences |
 | [#7186](https://github.com/bytecodealliance/wasmtime/issues/7186) | riscv64: Implement Remaining Vector Instructions | Open | Feature completeness | Parent tracking issue for widening ops, reductions, strided/indexed loads, vector integer division |
 | [#7147](https://github.com/bytecodealliance/wasmtime/issues/7147) | Suboptimal register allocation for short function | Open | Performance | Redundant `mv` on trivial functions |
 | [#7322](https://github.com/bytecodealliance/wasmtime/issues/7322) | Disable NaN Canonicalization for RISC-V | Open | Performance | Redundant legalization pass on hardware that already produces canonical NaN |
@@ -377,7 +377,7 @@ Sources: [ring GitHub issues #1419](https://github.com/briansmith/ring), [OpenSS
 
 ## 15. Updates
 
-(No updates yet - initial report dated 2026-09-10.)
+- **2026-12-19:** Upstream merged four Cranelift `riscv64` fixes: [#15685](https://github.com/bytecodealliance/wasmtime/pull/15685) (`af383bb1`, closes #15509: tail-lane masking for `i8x16.swizzle`/`i8x16.shuffle`), [#15699](https://github.com/bytecodealliance/wasmtime/pull/15699) (`5f6e3f4d`, closes #13078: track and emit `vxrm` before fixed-point vector ops), [#15703](https://github.com/bytecodealliance/wasmtime/pull/15703) (`f50ec9fc`, part of #15677/#9186: `{u,s}{add,sub}_overflow` for `i8..i128`), and [#15715](https://github.com/bytecodealliance/wasmtime/pull/15715) (`f9b3f08f`, closes #15677, partial #9186: `{u,s}mul_overflow` for `i8..i64`). #9186 remains open pending clarification on `*_overflow_[cb]in` variants.
 
 ## 16. References
 
